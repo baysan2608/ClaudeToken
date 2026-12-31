@@ -19,10 +19,10 @@ class Host extends Node3D:
 class Spy extends VfxFields:
 	var told: Array[Dictionary] = []
 
-	func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: float) -> void:
+	func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: float) -> int:
 		if f == PUFF:
 			told.append({"xf": xf, "birth": birth, "life": life, "kind": kind, "alpha": fposmod(col.a, 1.0)})
-		super(f, xf, col, birth, life, kind)
+		return super(f, xf, col, birth, life, kind)
 
 
 var h: SimHarness

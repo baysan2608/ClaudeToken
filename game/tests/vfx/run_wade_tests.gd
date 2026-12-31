@@ -167,14 +167,14 @@ func _runs_off() -> void:
 	_fx._event({"type": "hit", "actor": _a.id, "attacker": 2, "kind": "water", "damage": 9.0, "result": "stagger", "at": _a.chest(), "dir": Vector3(0, 0, -1)})
 	_check(float(_fx._drip.get(_a.id, 0.0)) > 1.0, "water has struck somebody: it runs off them")
 	var f: VfxFields = _fx._fields()
-	var marks := f._cursor[VfxFields.MARK]
-	var drops := 0
+	var marks := f.asked[VfxFields.MARK]
+	var drops := f.asked[VfxFields.DROP]
 	for i in roundi((FxDirector.RUN_OFF_S + 0.1) / DT):
-		var at := f._cursor[VfxFields.DROP]
 		_pass(DT)
-		drops += posmod(f._cursor[VfxFields.DROP] - at, f._mm[VfxFields.DROP].instance_count)
+	marks = f.asked[VfxFields.MARK] - marks
+	drops = f.asked[VfxFields.DROP] - drops
 	_check(not _fx._drip.has(_a.id), "until it is over")
-	_check(f._cursor[VfxFields.MARK] == marks + 2, "and it has wetted the stone (%d marks)" % (f._cursor[VfxFields.MARK] - marks))
+	_check(marks == 2, "and it has wetted the stone (%d marks)" % marks)
 	_check(drops > 40, "in strings and drops (%d)" % drops)
 	ar.pool_min = pool[0]
 	ar.pool_max = pool[1]

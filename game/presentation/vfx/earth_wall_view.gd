@@ -4,9 +4,13 @@ extends VfxEffect
 ## other. Shares the stone shader, so tone, grain and dust match the loose stones.
 ##
 ##   setup(seed, width, height, thickness)   the wall stands on y = 0 of this node
-##   set_rise(t01)       0 = buried, 1 = standing; the centre slab leads; dust, clods and a crack mark at the base
+##   set_rise(t01)       0 = buried, 1 = standing; the centre slab leads; dust, clods and a crack mark at the base. Going down it is taken back
+##                       like a weight: slowly at first, slowly at the end, with a breath of dust where it goes in
 ##   set_damage(t01)     0 = intact, 1 = about to crumble: struck once, the wall is drawn from the pieces it will break into (WallDebris), a little
 ##                       apart, so the cracks are the ones it falls along
+
+const TURNS := 4.0           # a quarter of the way down, and it moves as one that sinks
+const GOES_IN := 0.62        # here its foot has let go of the floor
 
 @export var dust: bool = true
 var wet := false:            # it stands in the pool: water and foam at its foot (FxDirector._update_wade), no dust, and it is soaked
@@ -21,6 +25,7 @@ var _width: float = 2.4
 var _height: float = 1.0
 var _thick: float = 0.55
 var _rise: float = 0.0
+var _sinks: float = 0.0      # how far the way down has replaced the way up (the two part company between the ends)
 var _damage: float = 0.0
 var _stage: int = 0
 var _owes := false           # the dust of its foot
@@ -64,6 +69,10 @@ func set_rise(t01: float) -> void:
 	if is_equal_approx(prev, _rise):
 		return
 	_mat.set_shader_parameter("u_rise", _rise)
+	var sinks: float = 0.0 if prev <= 0.001 else clampf(_sinks + (prev - _rise) * TURNS, 0.0, 1.0)
+	if sinks != _sinks:
+		_sinks = sinks
+		_mat.set_shader_parameter("u_sinks", _sinks)
 	if prev <= 0.001 and is_inside_tree():
 		_shade = VfxFields.Shade.new()
 		fields().place_light(_mat, global_position, _shade)
@@ -80,6 +89,8 @@ func set_rise(t01: float) -> void:
 		elif _stage == 1 and _rise > 0.45:
 			_stage = 2
 			_base_dust(0.8)
+	elif dust and prev >= GOES_IN and _rise < GOES_IN and is_inside_tree():
+		_base_dust(0.6)
 	if _rise <= 0.001:
 		_stage = 0
 		_owes = false
@@ -122,7 +133,7 @@ func pose_pieces(place: PackedVector4Array, turn: PackedVector4Array) -> void:
 	for i in int(p.count):
 		var c: Vector3 = p.centre[i]
 		var t: float = clampf((_rise - float(p.late[i]) * 0.35) / 0.65, 0.0, 1.0)
-		t = 1.0 - pow(1.0 - t, 3.0)
+		t = lerpf(1.0 - pow(1.0 - t, 3.0), t * t * (3.0 - 2.0 * t), _sinks)
 		# each on its own way out of the wall, the upper ones further; k: a fixed draw per piece
 		var k: Vector3 = Vector3(fposmod(i * 0.618, 1.0), fposmod(i * 0.414, 1.0), fposmod(i * 0.732, 1.0)) * 2.0 - Vector3.ONE
 		var off: Vector3 = Vector3(c.x * 0.5 + k.x * 0.5, 0.25 + 0.25 * k.y, k.z) * gap * (0.35 + c.y)

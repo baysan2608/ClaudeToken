@@ -60,7 +60,7 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 			var dv: Vector3 = b.vel / sp
 			while s.dist > s.gap:
 				s.dist -= s.gap
-				s.gap = (0.17 if hostile else 0.24) * f.rng.randf_range(0.4, 1.6)
+				s.gap = (0.17 if hostile else 0.24) * f.rng.randf_range(0.4, 1.6) / f.thin(VfxFields.PUFF)
 				var back: Vector3 = pos - dv * (r * 0.7 + s.dist)
 				if heat < 0.35:
 					var big: float = f.rng.randf_range(0.5, 1.8)

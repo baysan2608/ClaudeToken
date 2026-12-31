@@ -5,8 +5,9 @@ extends Node3D
 ##
 ## A particle is written ONCE (one instance transform + colour + custom) and its whole life is evaluated in
 ## the vertex shader from the `now` uniform (see shaders/vfx_field.gdshaderinc), so running particles
-## cost no CPU and spawning allocates nothing. Rings are strictly capped (CAPS x quality scale); the oldest
-## particle is overwritten first. A field with nothing alive is hidden and costs nothing.
+## cost no CPU and spawning allocates nothing. Fields are strictly capped (CAPS x quality scale); in a full one
+## whoever has the least of his life left gives way (_place), and long before that bursts get thinner (thin) and
+## what has lain longest is taken back early (_call_home). A field with nothing alive is hidden and costs nothing.
 ##
 ## Owned by VfxPool (`pool.fields`). Time runs in _process, so a paused tree freezes every particle;
 ## set manual_time and call advance(dt) to drive it from tests.
@@ -18,6 +19,10 @@ const SHADERS: Array[String] = ["field_puff", "field_spark", "field_drop", "fiel
 ## Hard caps at quality 2; CAP_SCALE for quality 0 / 1 / 2. Flashes (combat readability) never shrink.
 const CAPS: Array[int] = [200, 320, 260, 320, 44, 150, 16]
 const CAP_SCALE: Array[float] = [0.45, 0.72, 1.0]
+const SEEN: float = 0.75                # of its life a particle is worth keeping: afterwards it has almost faded
+const CROWD: float = 0.40               # with less than this of a field free, bursts into it get thinner
+const FULL: float = 0.20                # ... and with less than this the floor takes back what has lain longest: ...
+const HOME_S: float = 1.0               # ... chips and marks go within so many seconds (a chip's way into the floor, field_chip)
 ## Fraction of the asked-for burst size actually emitted at each quality tier.
 const DENSITY: Array[float] = [0.5, 0.75, 1.0]
 const PRIORITY: Array[int] = [5, 6, 3, 0, -20, 3, 8]     # licks behind the jet body (4), smoke over both
@@ -77,8 +82,20 @@ var focus := Vector3.INF                # see set_focus
 var _mm: Array[MultiMesh] = []
 var _mi: Array[MultiMeshInstance3D] = []
 var _mat: Array[ShaderMaterial] = []
-var _cursor: PackedInt32Array = PackedInt32Array()
 var _used: PackedInt32Array = PackedInt32Array()
+var _ends: Array[PackedFloat32Array] = []       # by field and place: when the one there is over, ...
+var _lives: Array[PackedFloat32Array] = []      # ... and how long it lasts
+var _line: Array[PackedInt32Array] = []         # of a full field: its places, those that can best be spared first, and ...
+var _line_at: PackedInt32Array = PackedInt32Array()      # ... who is next
+var _lined_up: PackedFloat32Array = PackedFloat32Array() # when that was asked last
+var _alive: PackedInt32Array = PackedInt32Array()       # how many of a field are not over yet, ...
+var _counted: PackedFloat32Array = PackedFloat32Array()  # ... when they were counted
+var _homed: PackedFloat32Array = PackedFloat32Array()    # when the oldest of a field were called home last
+var _chips: PackedColorArray = PackedColorArray()        # the chips and the marks as they were born (birth, life, kind, seed), ...
+var _marks: PackedColorArray = PackedColorArray()
+var _marks_at: Array[Transform3D] = []                   # ... and where the marks lie: they can be asked to go before their time
+var robbed: PackedInt32Array = PackedInt32Array()        # by field: how many had to go while they were to be seen, of ...
+var asked: PackedInt32Array = PackedInt32Array()         # ... so many that were born (checked by the tests)
 var _dead_at: PackedFloat32Array = PackedFloat32Array()
 ## The court's shape (BodyViews): fragments lie only where there is a floor. null: everywhere.
 var map: ArenaMap = null:
@@ -101,7 +118,11 @@ func _init() -> void:
 	name = "Fields"
 	top_level = true
 	rng.seed = 60221
-	_cursor.resize(FIELD_COUNT)
+	for a: PackedInt32Array in [robbed, asked, _line_at, _alive]:
+		a.resize(FIELD_COUNT)
+	for a: PackedFloat32Array in [_lined_up, _counted, _homed]:
+		a.resize(FIELD_COUNT)
+		a.fill(-1.0)              # (never)
 	_used.resize(FIELD_COUNT)
 	_dead_at.resize(FIELD_COUNT)
 	var quad := QuadMesh.new()
@@ -112,8 +133,18 @@ func _init() -> void:
 		mm.use_colors = true
 		mm.use_custom_data = true
 		mm.mesh = VfxMesh.shape("chip_0") if i == CHIP else quad
-		mm.instance_count = maxi(int(CAPS[i] * CAP_SCALE[VfxMaterials.quality]), 1) if i != FLASH else CAPS[i]
+		var share: float = CAP_SCALE[VfxMaterials.quality]
+		if i == MARK:
+			share = lerpf(share, 1.0, 0.4)         # they lie flat and last long
+		mm.instance_count = maxi(int(CAPS[i] * share), 1) if i != FLASH else CAPS[i]
 		mm.visible_instance_count = 0
+		var none := PackedFloat32Array()
+		none.resize(mm.instance_count)
+		_ends.append(none)
+		_lives.append(none.duplicate())
+		var line := PackedInt32Array()
+		line.resize(mm.instance_count)
+		_line.append(line)
 		mm.custom_aabb = AABB(Vector3(-40, -12, -40), Vector3(80, 40, 80))
 		var m: ShaderMaterial = VfxMaterials.make(SHADERS[i])
 		m.render_priority = PRIORITY[i]
@@ -130,6 +161,9 @@ func _init() -> void:
 		_mm.append(mm)
 		_mi.append(mi)
 		_mat.append(m)
+	_chips.resize(cap(CHIP))
+	_marks.resize(cap(MARK))
+	_marks_at.resize(cap(MARK))
 	_mat[PUFF].set_shader_parameter("puff_tex", VfxTextures.tex("puff"))
 	_mat[CHIP].set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
 	_mat[MARK].set_shader_parameter("mark_tex", VfxTextures.tex("marks"))
@@ -156,7 +190,6 @@ func advance(dt: float) -> void:
 			continue
 		if now >= _dead_at[i]:
 			_used[i] = 0
-			_cursor[i] = 0
 			_mm[i].visible_instance_count = 0
 			_mi[i].visible = false
 			continue
@@ -179,11 +212,57 @@ func clear() -> void:
 	_crack = -1
 	for i in FIELD_COUNT:
 		_used[i] = 0
-		_cursor[i] = 0
 		_dead_at[i] = 0.0
 		_mm[i].visible_instance_count = 0
 		_mi[i].visible = false
 	_sun_checked = -1.0
+
+
+## How much of a field is still to be had, 1 .. 0. Counted ten times a second.
+func room(field: int) -> float:
+	if absf(now - _counted[field]) > 0.1:
+		_counted[field] = now
+		_alive[field] = living(field)
+	return maxf(1.0 - float(_alive[field]) / float(cap(field)), 0.0)
+
+
+## The share of a burst that is made: all of it while there is room, about a third in a field that is full.
+func thin(field: int) -> float:
+	return clampf(room(field) / CROWD, 0.35, 1.0)
+
+
+## The floor takes back what has lain on it longest, before its time: chips sink, marks fade, and a second later there is room. Nothing is seen to vanish.
+func _call_home(field: int) -> void:
+	if absf(now - _homed[field]) < 0.25:
+		return
+	_homed[field] = now
+	var born: PackedColorArray = _chips if field == CHIP else _marks
+	var old: PackedInt32Array = PackedInt32Array()
+	for i in _used[field]:
+		var age: float = now - born[i].r
+		var left: float = born[i].g - age
+		if field == CHIP and age > 3.0 and left > HOME_S * 1.2 and born[i].b < LEAF or field == MARK and age > 2.5 and left > _marks_at[i].basis.z.z:
+			old.append(int(age * 10.0) * 1024 + i)
+	old.sort()
+	for k in mini(old.size(), maxi(cap(field) >> 3, 1)):
+		var i: int = old[old.size() - 1 - k] & 1023
+		var c: Color = born[i]
+		c.g = now - c.r + HOME_S
+		born[i] = c
+		_ends[field][i] = now + HOME_S
+		if field == MARK:
+			_marks_at[i].basis.z.z = HOME_S            # it fades over the last so many seconds
+			_mm[MARK].set_instance_transform(i, _marks_at[i])
+		_mm[field].set_instance_custom_data(i, c)
+
+
+## How many of a field are not over yet.
+func living(field: int) -> int:
+	var n: int = 0
+	for i in _used[field]:
+		if _ends[field][i] > now:
+			n += 1
+	return n
 
 
 func alive_count(field: int) -> int:
@@ -275,20 +354,50 @@ func set_focus(p: Vector3) -> void:
 
 # ---------------------------------------------------------------- raw spawning
 
-func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: float) -> void:
-	var i: int = _cursor[f]
+## The place for the next one: behind the last as long as there is room. In a full field everybody is asked, ten times a second, how much of his life is left,
+## and the one with the least goes first. (By age, a cloud that hangs in the air for three seconds went for a crumb that lives for half a one: gone at once.)
+func _place(f: int) -> int:
+	if _used[f] < _mm[f].instance_count:
+		return _used[f]
+	if absf(now - _lined_up[f]) > 0.1 or _line_at[f] >= _line[f].size():
+		_lined_up[f] = now
+		_line_at[f] = 0
+		var ends: PackedFloat32Array = _ends[f]
+		var lives: PackedFloat32Array = _lives[f]
+		var line: PackedInt32Array = _line[f]
+		for i in line.size():
+			line[i] = int(clampf((ends[i] - now) / lives[i], 0.0, 1.0) * 1000.0) * 1024 + i
+		line.sort()
+		_line[f] = line
+	_line_at[f] += 1
+	return _line[f][_line_at[f] - 1] & 1023
+
+
+func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: float) -> int:
+	var i: int = _place(f)
 	var mm: MultiMesh = _mm[f]
+	asked[f] += 1
+	if i < _used[f] and _ends[f][i] - now > _lives[f][i] * (1.0 - SEEN):
+		robbed[f] += 1
+	_ends[f][i] = birth + life
+	_lives[f][i] = maxf(life, 0.001)
+	_alive[f] += 1
+	var born := Color(birth, life, kind, rng.randf())
+	if f == CHIP:
+		_chips[i] = born
+	elif f == MARK:
+		_marks[i] = born
+		_marks_at[i] = xf
 	mm.set_instance_transform(i, xf)
 	mm.set_instance_color(i, col)
-	mm.set_instance_custom_data(i, Color(birth, life, kind, rng.randf()))
-	i += 1
-	if i > _used[f]:
-		_used[f] = i
-		mm.visible_instance_count = i
+	mm.set_instance_custom_data(i, born)
+	if i >= _used[f]:
+		_used[f] = i + 1
+		mm.visible_instance_count = i + 1
 		_mi[f].visible = true
 		_mat[f].set_shader_parameter("now", now)
-	_cursor[f] = 0 if i >= mm.instance_count else i
 	_dead_at[f] = maxf(_dead_at[f], birth + life + 0.02)
+	return i
 
 
 ## Tint and opacity of a puff with two more numbers packed into the alpha: its stretch and how much of the sun is missing where it is born (0..1).
@@ -322,8 +431,11 @@ func spark(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, ti
 
 func drop(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, alpha: float = 0.9,
 		floor_y: float = -1000.0, delay: float = 0.0, gravity: float = 11.0) -> void:
-	_put(DROP, Transform3D(vel, Vector3(size, size * 0.6, 0.25), Vector3(gravity, floor_y, 0.0), pos),
+	var place: int = _put(DROP, Transform3D(vel, Vector3(size, size * 0.6, 0.25), Vector3(gravity, floor_y, 0.0), pos),
 		Color(tint.r, tint.g, tint.b, alpha), now + delay, life, kind)
+	# it is over as soon as it is through the floor, mostly long before its time
+	var down: float = (vel.y + sqrt(maxf(vel.y * vel.y + 2.0 * gravity * (pos.y - floor_y), 0.0))) / gravity
+	_ends[DROP][place] = now + delay + minf(life, down * 1.1 + 0.03)
 
 
 ## `life`: seconds in the air and until it lies; what is stone or earth stays lying longer by itself (_stay), then sinks. Its tint is a
@@ -346,6 +458,8 @@ func _chip(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, ti
 			life += _stay(size) if stay < 0.0 else stay
 		if not own_tint:
 			tint = stone_tint(tint)
+	if room(CHIP) < FULL:
+		_call_home(CHIP)
 	_put(CHIP, Transform3D(vel, Vector3(size, 0.0, 1.6), Vector3(gravity, floor_y, spin), pos),
 		tint, now + delay, life, kind)
 
@@ -362,11 +476,11 @@ func _lies(at: Vector2, floor_y: float) -> bool:
 	return map == null or not map.in_pool(at.x, at.y) and absf(map.ground_height(at.x, at.y, floor_y + 0.1, 0.0) - floor_y) < 0.06
 
 
-## How long a fragment lies: one in four for as long as a round lasts in the mind, the others a few seconds, grit less.
+## How long a fragment lies: one in four for as long as a round lasts in the mind, the others a few seconds, grit less. Where many lie, less.
 func _stay(size: float) -> float:
 	if size < 0.014:
-		return rng.randf_range(0.8, 2.0)
-	return rng.randf_range(25.0, 40.0) if rng.randi() % 4 == 0 else rng.randf_range(2.6, 4.2)
+		return rng.randf_range(0.8, 2.0) * thin(CHIP)
+	return rng.randf_range(25.0, 40.0) if rng.randi() % 4 == 0 else rng.randf_range(2.6, 4.2) * thin(CHIP)
 
 
 ## The colour of the loose stone in this court, as bright as `like` is beside ROCK_TINT (1.4 times that: a fresh face of the stone itself).
@@ -382,16 +496,19 @@ func mark(kind: String, pos: Vector3, radius: float, life: float, normal: Vector
 	if kind == "crater" and normal == Vector3.UP and breaks.rip(pos, radius / CRATER):
 		if _crack >= 0 and _crack_now == now and _crack_at == pos:
 			_mm[MARK].set_instance_custom_data(_crack, Color(-9.0, 0.0, 0.0, 0.0))      # the cracks that came with it lie on the slabs now
+			_ends[MARK][_crack] = now
 			_crack = -1
 		return
-	if kind == "crack":
-		_crack = _cursor[MARK]
-		_crack_at = pos
-		_crack_now = now
 	var t: float = float(int(TILE[kind]) + rng.randi() % 2)
 	var y: float = rng.randf() * TAU if yaw == INF else yaw
 	var lift: float = 0.012 + 0.010 * rng.randf()
-	_put(MARK, Transform3D(Vector3(radius, y, grow), normal, Vector3(glow_life, lift, life * 0.45), pos), tint_a(tint, alpha), now + delay, life, t)
+	if room(MARK) < FULL:
+		_call_home(MARK)
+	var place: int = _put(MARK, Transform3D(Vector3(radius, y, grow), normal, Vector3(glow_life, lift, life * 0.45), pos), tint_a(tint, alpha), now + delay, life, t)
+	if kind == "crack":
+		_crack = place
+		_crack_at = pos
+		_crack_now = now
 
 
 ## A tongue of flame that burns out into soot. stretch elongates it along its velocity; core 0..1 lets its densest gas go yellow-white.
@@ -524,8 +641,9 @@ static func _between(v: PackedFloat32Array, u: float) -> float:
 	return lerpf(v[i], v[i + 1], x - i)
 
 
-func amount(n: float) -> int:
-	return maxi(int(round(n * DENSITY[VfxMaterials.quality])), 1)
+## How many of a burst of n are made: by the quality, and fewer where the field they go to is crowded (thin): what hangs there would have to go for them.
+func amount(n: float, field: int = -1) -> int:
+	return maxi(int(round(n * DENSITY[VfxMaterials.quality] * (thin(field) if field >= 0 else 1.0))), 1)
 
 
 func in_cone(n: Vector3, spread: float) -> Vector3:
@@ -543,7 +661,7 @@ func in_disc(n: Vector3) -> Vector3:
 func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TINT) -> void:
 	var fy: float = pos.y
 	_burst_shade = shade_at(pos + n * 0.35)
-	for i in amount(5.5 + 5.0 * strength):
+	for i in amount(5.5 + 5.0 * strength, PUFF):
 		var out: Vector3 = in_disc(n)
 		var sp: float = (0.9 + 1.7 * rng.randf()) * (0.6 + 0.8 * strength)
 		var low: bool = i % 3 != 0
@@ -557,7 +675,7 @@ func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TI
 ## Bouncing fragments thrown off a surface. stay: s they lie (< 0: some for long, most for a moment); own_tint: the tint is a colour after all.
 func chip_burst(kind: float, pos: Vector3, n: Vector3, count: float, speed: float, size: float, tint: Color, floor_y: float, spread: float = 0.9,
 		stay: float = -1.0, own_tint: bool = false) -> void:
-	for i in amount(count):
+	for i in amount(count, CHIP):
 		var v: Vector3 = in_cone(n, spread) * speed * (0.35 + 0.9 * rng.randf())
 		var s: float = size * (0.35 + 1.0 * rng.randf() * rng.randf() + 0.15)
 		var g: float = rng.randf_range(0.82, 1.15)
@@ -586,7 +704,7 @@ func molten_burst(pos: Vector3, n: Vector3, count: float, speed: float, floor_y:
 
 
 func droplet_burst(pos: Vector3, n: Vector3, count: float, speed: float, floor_y: float, spread: float = 0.55, size: float = 0.026) -> void:
-	for i in amount(count):
+	for i in amount(count, DROP):
 		drop(WATER, pos, in_cone(n, spread) * speed * (0.4 + 0.8 * rng.randf()), size * (0.4 + 1.1 * rng.randf() * rng.randf()), 0.9,
 			Color(0.80, 0.92, 0.98), 0.95, floor_y, rng.randf() * 0.03)
 

@@ -221,7 +221,7 @@ func _ring(ring: int, age: float, p: Vector3, y: float, strength: float, tint: C
 		return
 	var late := maxf(r / WorldForce.RUN - age, 0.0)           # all of a ring at once, and the next one after it: that is what makes it a wave
 	var turn := f.rng.randf() * TAU
-	var many := f.amount((7.0 + 5.0 * r) * (0.5 + 0.5 * strength))
+	var many := f.amount((7.0 + 5.0 * r) * (0.5 + 0.5 * strength), VfxFields.PUFF)
 	for i in many:
 		var a := turn + TAU * (float(i) + 0.35 * f.rng.randf()) / float(many)
 		var o := Vector2(cos(a), sin(a))

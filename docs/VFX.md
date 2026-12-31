@@ -16,7 +16,7 @@ CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWa
 * Views only read the simulation. Rolling, sag, sway, wobble and dust are derived from position and velocity.
 * **VfxFields** holds every particle of the game in seven MultiMeshes. A particle is written once at spawn; its whole flight
   (drag, gravity, bounces, spin, fade) is evaluated in the vertex shader from one `now` uniform. Running particles cost no CPU,
-  spawning allocates no objects, and a busy fight adds at most seven draw calls. Rings overwrite the oldest particle.
+  spawning allocates no objects, and a busy fight adds at most seven draw calls. In a crowded field bursts get thinner and the floor takes back what has lain longest; in a full one whoever has the least of his life left gives way (`VfxFields._place`).
 * **StoneSpots** (`fields.spots`): the contact shadows of all loose stones, one MultiMesh, one draw. A `StoneView` below a `VfxPool` keeps its own
   spot (`put`, `drop`): dark and small at rest, wider and fainter as it rises, gone at 1.7 m; a stone that glows casts next to none.
 * **VfxLight**: effects ask for light with `drive()`, `VfxLight.arbitrate` lights the best three. Nothing else may add an omni.

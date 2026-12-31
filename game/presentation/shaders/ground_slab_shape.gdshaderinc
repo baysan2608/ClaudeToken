@@ -43,10 +43,15 @@ void vertex() {
 	float a = COLOR.x * st.x;
 	float ca = cos(a);
 	float sa = sin(a);
+	float lean = INSTANCE_CUSTOM.y * st.x;
+	if (IN_SHADOW_PASS) {
+		// Its shadow comes from the side that is turned away from the light. With the lit face in the shadow map as well, that one, tilted, is covered with a fine weave.
+		vec3 up = vec3(out_.x * sa - tan_.x * lean * ca, ca, out_.y * sa - tan_.y * lean * ca);
+		y = dot(up, INV_VIEW_MATRIX[2].xyz) > 0.0 ? -SLAB : 0.0;
+	}
 	float d = dot(at, out_) - COLOR.z;
 	float t = dot(at - mid, tan_);
 	vec2 turned = vec2(d * ca + y * sa, -d * sa + y * ca);
-	float lean = INSTANCE_CUSTOM.y * st.x;
 	vec3 w;
 	w.xz = out_ * (COLOR.z + turned.x - INSTANCE_CUSTOM.z * st.x) + tan_ * dot(at, tan_);
 	w.y = COLOR.w + turned.y + t * lean + st.y * INSTANCE_CUSTOM.w + 0.002;

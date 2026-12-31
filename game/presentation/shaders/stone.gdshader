@@ -25,6 +25,7 @@ uniform float u_time = 0.0;
 uniform float u_threat = 0.0;                    // hostile: 0.5 raised, swelling to 1 before the throw, 1 in flight: dark body, warm rim
 uniform float u_wall = 0.0;                      // 1 = guard wall mesh (per slab rise delay in COLOR.r), 2 = a shape in pieces (UV2.x: which)
 uniform float u_rise = 1.0;
+uniform float u_sinks = 0.0;                     // 1 = on its way down: it sets off slowly and settles, and does not drop the way it shot up
 uniform float u_damage = 0.0;
 uniform vec3 u_scale = vec3(1.0);                // pieces: size of the whole shape; then per piece its centre in the shape,
 uniform vec4 u_centre[24];
@@ -81,7 +82,7 @@ void vertex() {
 	} else if (u_wall > 0.5) {
 		float delay = COLOR.r;
 		float t = clamp((u_rise - delay * 0.35) / 0.65, 0.0, 1.0);
-		t = 1.0 - pow(1.0 - t, 3.0);
+		t = mix(1.0 - pow(1.0 - t, 3.0), t * t * (3.0 - 2.0 * t), u_sinks);
 		float crumble = u_damage * u_damage * 0.06 * (COLOR.g - 0.5);
 		VERTEX.y += (t - 1.0) * 1.18;
 		VERTEX.x += crumble * VERTEX.y * 2.0;

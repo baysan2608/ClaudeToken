@@ -1680,6 +1680,31 @@ func test_a_sent_wall_grinds_and_breaks_off() -> void:
 	_done(d)
 
 
+func test_a_wall_let_go_is_heard_going_down_once() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, (f[1] as ActorState).id)
+	var wall := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.WALL, 90.0, Vector3(0, 0, -2), "test")
+	for up in [0.3, 0.7, 1.0, 1.0]:
+		wall.wall_rise = up
+		_tick_with(d)
+	t.check(not _heard(d).has("wall_raise"), "nothing of its own on the way up: the event says that")
+	var plays := 0
+	for down in [0.95, 0.88, 0.5, 0.2]:
+		wall.wall_rise = down
+		_tick_with(d)
+		for v in d.pool.voices:
+			if v.player.playing and v.group == "wall_raise":
+				plays += 1
+				v.player.stop()
+	t.check(plays == 1, "it grinds back into the floor, once (%d)" % plays)
+	h.w.remove_body(wall, "sank")
+	_tick_with(d)
+	t.check(d.cues._walls.is_empty(), "and is forgotten")
+	_done(d)
+
+
 func test_stone_on_stone_is_more_than_an_impact() -> void:
 	var f := _fight()
 	var h: SimHarness = f[0]

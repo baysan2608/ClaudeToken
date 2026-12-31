@@ -31,6 +31,8 @@ const RIDE_PITCH := Vector2(0.84, 1.04)    # ... and its pitch
 const RIDE_TICKS := 150                    # the longest ride lasts 1.6 s: a loop whose end was never told stops by itself
 const SHOVE_TOP := 10.0
 const SHOVE_TICKS := 150
+const WALL_GOES := 0.9                     # of its height: lower than this on its way down it is heard ...
+const WALL_GOES_DB := -7.0                 # ... more softly than it came
 const SHOVE_THREAT_DB := 4.0               # a wall that comes at you is a warning
 const HEARTH_TICKS := 16                   # a draw is told every 8 ticks: two missed and it is over
 const SILENT_FRAMES := 30                  # the simulation stands still that long: nothing moves any more
@@ -67,6 +69,7 @@ var _fly_gone: Array[int] = []
 var _frame := 0
 var _batch: Array[Dictionary] = []
 var _moving := {}                # key -> Moving
+var _walls := {}                 # id of a guard wall -> how far it stood out of the floor last frame
 var _held := {}                  # id of water in someone's hands -> frame it was last there
 var _tick := 0
 var _tick_frame := 0             # frame of the latest tick
@@ -91,6 +94,7 @@ func forget() -> void:
 	_fly.clear()
 	_moving.clear()
 	_held.clear()
+	_walls.clear()
 	any_down = false
 
 
@@ -377,7 +381,11 @@ func update_flight(listener_pos: Vector3) -> void:
 	if not _moving.is_empty():
 		_update_moving()
 	_update_held()
+	if not _walls.is_empty():
+		_forget_walls()
 	for b in world.bodies:
+		if b.alive and b.form == Sim.Form.WALL and b.attack_id == 0:
+			_hear_wall(b)
 		if not b.alive or b.attack_id == 0 or b.attack_owner == player_id or b.controller >= 0:
 			continue
 		if b.form == Sim.Form.WAVE or b.form == Sim.Form.PUDDLE or b.form == Sim.Form.POOL:
@@ -400,6 +408,20 @@ func update_flight(listener_pos: Vector3) -> void:
 	for id in _fly_gone:
 		_fly.erase(id)
 		audio.keyed_loop(id, "", false, Vector3.ZERO)
+
+
+## A wall that is let go grinds back into the floor: what it rose with, lower and softer, once on each way down.
+func _hear_wall(b: MatBody) -> void:
+	if b.wall_rise < WALL_GOES and float(_walls.get(b.id, 0.0)) >= WALL_GOES:
+		audio.play("wall_raise", b.pos, WALL_GOES_DB, 0.04, 0.78)
+	_walls[b.id] = b.wall_rise
+
+
+func _forget_walls() -> void:
+	for id: int in _walls.keys():
+		var b := world.get_body(id)
+		if b == null or not b.alive:
+			_walls.erase(id)
 
 
 ## Water that is held laps over itself and drips, more so when it is swung about; a big body lower than a small one.

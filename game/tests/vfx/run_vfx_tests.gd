@@ -101,6 +101,7 @@ func _run() -> void:
 	_check(f.alive_count(VfxFields.MARK) <= f.cap(VfxFields.MARK), "mark cap respected (%d)" % f.alive_count(VfxFields.MARK))
 	f.clear()
 	_check(f.alive_count(VfxFields.PUFF) == 0, "clear empties the fields")
+	_crowds(f)
 	var im: ImpactFX = pool.get_fx("impact")
 	im.block(Vector3.UP, Vector3.FORWARD, 1.0, 0.0)
 	im.deflect(Vector3.UP, Vector3.FORWARD, Vector3.RIGHT, 1.0, 0.0)
@@ -171,6 +172,25 @@ func _run() -> void:
 	ew.setup(3)
 	ew.set_rise(0.5)
 	ew.set_damage(0.5)
+	# up it shoots, down it is taken back: slowly at first and slowly at the end, and in one piece where it turns round
+	var went: Array[float] = []
+	var place := PackedVector4Array()
+	var turn := PackedVector4Array()
+	for up in [1.0, 1.0, 0.85, 0.7, 0.55, 0.4, 0.25, 0.1, 0.0]:
+		ew.set_rise(up)
+		ew.pose_pieces(place, turn)
+		went.append(place[0].y)
+	var most := 0.0
+	for i in range(2, went.size()):
+		most = maxf(most, went[i - 1] - went[i])
+	_check(went[1] - went[2] < most * 0.6 and went[7] - went[8] < most * 0.6 and most < (went[0] - went[8]) * 0.36,
+		"a wall sinks slowly, fast, slowly %s" % [went])
+	ew.set_rise(0.3)
+	ew.pose_pieces(place, turn)
+	var on_its_way: float = place[0].y
+	ew.set_rise(0.28)
+	ew.pose_pieces(place, turn)
+	_check(on_its_way - place[0].y < (went[0] - went[8]) * 0.12, "let go on its way up it turns round without a jump")
 
 	# --- pool caps / recycling / release
 	var stones: Array = []
@@ -279,6 +299,39 @@ func _heat_and_light(pool: VfxPool) -> void:
 
 
 ## Every pose a stone may come to rest in stands on a broad face that holds it, and a heavy stone picks the steadiest.
+## A full field: what is over makes room, bursts get thinner, and the floor takes back what has lain longest. Nothing that is to be seen has to go.
+func _crowds(f: VfxFields) -> void:
+	var by_hand := f.manual_time
+	f.manual_time = true
+	var most := f.cap(VfxFields.PUFF)
+	_check(f.thin(VfxFields.PUFF) == 1.0, "a burst is whole where there is room")
+	for i in most:
+		f.puff(VfxFields.DUST, Vector3.ZERO, Vector3.UP, 0.1, 0.2, 3.0 if i % 2 == 0 else 0.3, Color.WHITE, 0.4)
+	f.advance(0.4)
+	f.robbed.fill(0)
+	for i in most / 2:
+		f.puff(VfxFields.DUST, Vector3.ZERO, Vector3.UP, 0.1, 0.2, 1.0, Color.WHITE, 0.4)
+	_check(f.robbed[VfxFields.PUFF] == 0 and f.living(VfxFields.PUFF) == most, "what is over makes room, the clouds that hang there stay (%d)" % f.robbed[VfxFields.PUFF])
+	f.advance(0.2)
+	_check(f.amount(20.0, VfxFields.PUFF) < f.amount(20.0) / 2, "a burst into a crowd is thinner (%d of %d)" % [f.amount(20.0, VfxFields.PUFF), f.amount(20.0)])
+	f.clear()
+	for kind: int in [VfxFields.CHIP, VfxFields.MARK]:
+		f.robbed.fill(0)
+		for i in f.cap(kind) * 3:
+			if kind == VfxFields.CHIP:
+				f._chip(VfxFields.STONE, Vector3(0, 0.3, 0), Vector3.UP, 0.05, 1.0, VfxFields.ROCK_TINT, 0.0, 8.0, 0.0, 13.0, 30.0, false)
+			else:
+				f.mark("crack", Vector3.ZERO, 0.5, 30.0)
+			f.advance(20.0 / f.cap(kind))
+		_check(f.robbed[kind] == 0, "%s are taken back, not taken away (%d)" % [VfxFields.NAMES[kind], f.robbed[kind]])
+	f.clear()
+	f.drop(VfxFields.WATER, Vector3(0, 0.5, 0), Vector3.ZERO, 0.02, 2.0, Color.WHITE, 0.9, 0.0)
+	f.advance(0.45)
+	_check(f.living(VfxFields.DROP) == 0, "a drop is over when it is through the floor")
+	f.clear()
+	f.manual_time = by_hand
+
+
 func _rest_poses() -> void:
 	for v in VfxMesh.ROCK_VARIANTS:
 		var verts: PackedVector3Array = VfxMesh.shape("rock_%d" % v).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
