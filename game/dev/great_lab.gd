@@ -3,7 +3,8 @@ extends SceneTree
 ## real game).
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 800x370 -s res://dev/great_lab.gd -- --out=/abs/dir --element=0..3
 ##   [--gather=2.6] [--at=1,2.5,3.6] s after the button went down [--quality=0] [--theme=dusk|morning|storm] [--stand=x,z] [--yaw=deg]
-##   [--free="x,y,z>x,y,z@fov"] the lens stays there (y over the ground) [--bare] no land is drawn, only what the form is made of
+##   [--free="x,y,z>x,y,z@fov;..."] lenses that stay where they are (both y over the ground under the lens), each draws
+##   every moment from 0.5 s on [--bare] no land is drawn, only what the form is made of
 
 var out := "/tmp/great"
 
@@ -64,19 +65,21 @@ func _run() -> void:
 	wild.film = rig.film
 	rig.film.world = w
 	rig.film.who = me.id
-	var free: Camera3D = null
-	if _arg("free", "") != "":
-		free = Camera3D.new()
-		var parts := _arg("free", "").split("@")
-		free.fov = float(parts[1]) if parts.size() > 1 else 50.0
-		free.far = 4000.0
+	var free: Array[Camera3D] = []
+	for one in _arg("free", "").split(";", false):
+		var c := Camera3D.new()
+		var parts := one.split("@")
+		c.fov = float(parts[1]) if parts.size() > 1 else 50.0
+		c.far = 4000.0
 		var ends := parts[0].split(">")
 		var e := ends[0].split_floats(",")
 		var l := ends[1].split_floats(",")
-		root.add_child(free)
-		free.look_at_from_position(Vector3(e[0], e[1] + maxf(0.0, map.land(e[0], e[2])), e[2]), Vector3(l[0], l[1] + maxf(0.0, map.land(l[0], l[2])), l[2]))
-		free.make_current()
-	wild.settle(free.global_position if free != null else rig.view.origin)
+		root.add_child(c)
+		c.look_at_from_position(Vector3(e[0], e[1] + maxf(0.0, map.land(e[0], e[2])), e[2]), Vector3(l[0], l[1] + maxf(0.0, map.land(e[0], e[2])), l[2]))
+		free.append(c)
+	if not free.is_empty():
+		free[0].make_current()
+	wild.settle(free[0].global_position if not free.is_empty() else rig.view.origin)
 	print("[lab] ready after %d ms" % (Time.get_ticks_msec() - t0))
 	if "--bare" in OS.get_cmdline_user_args():
 		for n: Node3D in wild.get_children():
@@ -105,22 +108,26 @@ func _run() -> void:
 		rig.update_rig(1.0 / 60.0, me.pos, null, null)
 		for i in bodies.size():
 			bodies[i].position = w.actors[i].pos + Vector3.UP * 0.875
-		wild.look(free.global_position if free != null else rig.cam.global_position, 1.0 / 60.0)
+		wild.look(free[0].global_position if not free.is_empty() else rig.cam.global_position, 1.0 / 60.0)
 		wild.dim(rig.film.dim)
 		var t4 := Time.get_ticks_usec()
 		if t4 - t2 > 60000:
 			print("[lab] a slow moment at %.2f s: rules %d ms, view %d ms, lens at %s" % [time, (t3 - t2) / 1000, (t4 - t3) / 1000, rig.view.origin.snapped(Vector3.ONE)])
 		if time >= at[next]:
-			var t1 := Time.get_ticks_msec()
-			root.disable_3d = false
-			if next == 0:
-				RenderingServer.force_draw(false)      # the first picture of all has no shadows nearby yet
-			RenderingServer.force_draw(false)
-			var img := root.get_texture().get_image()
-			root.disable_3d = true
-			var nm := "%s_%.1f.png" % [["earth", "water", "fire", "air"][me.element], at[next]]
-			img.save_png(out.path_join(nm))
-			print("[lab] %s: %d draws, %d k primitives; %d puffs room, pace %.2f, dim %.2f; at %d ms, drawn in %d" % [nm, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, int(wild.puffs.room() * 100.0), rig.film.pace, rig.film.dim, t1 - t0, Time.get_ticks_msec() - t1])
+			for i in maxi(free.size(), 1):
+				if not free.is_empty():
+					free[i].make_current()
+					wild.settle(free[i].global_position)
+				var t1 := Time.get_ticks_msec()
+				root.disable_3d = false
+				if next == 0 or i > 0:
+					RenderingServer.force_draw(false)      # the first picture of a place has no shadows nearby yet
+				RenderingServer.force_draw(false)
+				var img := root.get_texture().get_image()
+				root.disable_3d = true
+				var nm := "%s%s_%.1f.png" % [["earth", "water", "fire", "air"][me.element], "" if i == 0 else str(i), at[next]]
+				img.save_png(out.path_join(nm))
+				print("[lab] %s: %d draws, %d k primitives; %d puffs room, pace %.2f, dim %.2f; at %d ms, drawn in %d" % [nm, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, int(wild.puffs.room() * 100.0), rig.film.pace, rig.film.dim, t1 - t0, Time.get_ticks_msec() - t1])
 			next += 1
 	OS.kill(OS.get_process_id())
