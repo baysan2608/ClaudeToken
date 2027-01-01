@@ -153,6 +153,7 @@ static func tubes(count: int, along: int, across: int) -> ArrayMesh:
 func reset() -> void:
 	element = -1
 	riding = false
+	map = null              # the open land is 25 MB: nothing that lies in the pool keeps it
 	_now = 0.0
 	_off = 0.0
 	_gone = 0.0

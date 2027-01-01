@@ -237,6 +237,17 @@ func test_crater_mound_paint() -> void:
 	check(w.height(p.x, p.z) >= WildMap.DEEPEST, "no hole without bottom")
 
 
+func test_ground_that_heaves_lifts_who_stands_on_it() -> void:
+	_setup()
+	var p: Vector3 = a.pos
+	m.mound(p + Vector3(1.0, 0, 0.5), 5.0, 1.6)
+	h.w.wild.step(h.w)
+	h.step(2)
+	var q: Vector3 = a.pos
+	check(Vector2(q.x - p.x, q.z - p.z).length() < 0.15, "not thrown aside (%.2f m)" % Vector2(q.x - p.x, q.z - p.z).length())
+	check(q.y > p.y + 0.8 and absf(q.y - m.height(q.x, q.z)) < 0.05, "up with it (%.2f m)" % (q.y - p.y))
+
+
 # ------------------------------------------------------------------ courts
 
 func test_courts_are_as_they_were() -> void:

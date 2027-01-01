@@ -5,7 +5,7 @@
 | What | Command |
 |---|---|
 | Main-thread cost, system by system, over a whole duel | `tools/scripts/godot.sh --headless -s res://dev/bench.gd -- [--runs=7] --seconds=70 --duel=duel_mason@2 [--csv=<file>]`; `-d ... --functions` lists the script functions instead |
-| The monkey: the whole app at random, from one seed | `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd -- --seed=1 --minutes=30 [--no-lab]` |
+| The monkey: the whole app at random, from one seed | `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd -- --seed=1 --minutes=30 [--no-lab] [--land]` (`--land`: most of it in the open land, in a fight with the Warden) |
 | State changes, saves, phone settings and 1.6 minutes of monkey (in `test_all.sh`) | `tools/scripts/godot.sh --headless -s res://tests/game/run_game_tests.gd [-- --only=<part of a name> --seed=7]` |
 | Pipelines still compiled while a duel is drawn, and what asks for them | `tools/scripts/godot.sh --render --resolution 320x148 --fixed-fps 60 -s res://dev/pipelines.gd -- --scenario=duel_tide --quality=0 [--blame=2.17]` |
 | Everything (221 s of CPU; 136 s on 4 cores shared with other programs) | `tools/scripts/test_all.sh [--import]`, one job per core; `KEEP_LOGS=<dir>` keeps the logs |

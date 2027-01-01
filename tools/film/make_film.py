@@ -34,19 +34,21 @@ def windows(name):
 
 def watch(cmd, d, log, last):
     """Runs the game. Now and then the software driver hangs at the very end: once the picture of second `last` is there and
-    nothing has been written for half a minute, the run is ended."""
+    nothing has been written for half a minute, the run is ended. Says whether the run came to its end."""
     p = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, FOURFOLD_USERDATA=d + '/user'), start_new_session=True)
-    t0, seen, still = time.time(), 0, time.time()
+    t0, seen, still, there = time.time(), 0, time.time(), False
     while p.poll() is None and time.time() - t0 < 5400:
         time.sleep(2)
         got = [float(f[:-4].rsplit('_', 1)[1]) for f in os.listdir(d) if f.endswith('.jpg')]
         if len(got) != seen:
             seen, still = len(got), time.time()
-        if got and max(got) > last - 0.1 and time.time() - still > 30:
+            there = max(got) > last - 0.1
+        if there and time.time() - still > 30:
             break
     if p.poll() is None:
         os.killpg(p.pid, signal.SIGKILL)
         p.wait()
+    return there or p.returncode == 0
 
 
 def draw(name):
@@ -68,11 +70,11 @@ def draw(name):
         cmd += ['--fixed-fps', str(FPS), '--write-movie', d + '/run.avi', '--', '--autoplay=%s:%.1f' % (sc['play'], win[-1][1] + 0.1),
                 '--quality=2', '--msaa=4', '--film=' + ','.join('%.3f-%.3f' % (a, b + 0.05) for a, b in win), '--shots=%s,1' % d, *sc.get('args', '').split()]
     with open(d + '/log.txt', 'w') as log:
-        watch(cmd, d, log, win[-1][1])
+        whole = watch(cmd, d, log, win[-1][1])
     n = len([f for f in os.listdir(d) if f.endswith('.jpg')])
-    if n:
+    if n and whole:
         open(d + '/done', 'w').write(str(n))
-    print('%s: %d pictures' % (name, n), flush=True)
+    print('%s: %d pictures%s' % (name, n, '' if whole else ', BROKEN OFF: see log.txt'), flush=True)
 
 
 def pictures(name, a, b):

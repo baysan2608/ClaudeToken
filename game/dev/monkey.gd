@@ -44,6 +44,7 @@ var census: Array[Dictionary] = []      # kind of node -> how many, at the same 
 var visits := {}                        # what the run came past: state -> frames
 var moments := {}                       # what came to pass, how often
 var with_lab := true
+var in_land := false                    # most of the time in the open land, where the Warden is awake
 var verbose := false
 
 var _ears := Ears.new()
@@ -349,7 +350,7 @@ func _bout_goes_on() -> bool:
 func _end_bout() -> void:
 	_bout = false
 	_bout_at = frames + BOUT_EVERY
-	var then := rng.randf()
+	var then := rng.randf() if not in_land else 0.55
 	if then < 0.35:
 		_did("to the title, and watches")
 		g._quit_to_title()
@@ -364,6 +365,11 @@ func _end_bout() -> void:
 		_did("walks the open land, " + id)
 		g._on_practice_selected(id)
 		_pupil_until = frames + 900
+		if in_land:
+			_pupil_until = frames + 5400
+			_bout_at = _pupil_until
+			if g.mind != null:
+				g.mind.wake()
 	elif then < 0.8:
 		var ids := TrainingPath.LESSONS.map(func(l: Dictionary) -> String: return l.id)
 		var id: String = ids[rng.randi() % ids.size()]
@@ -445,7 +451,7 @@ func _watch_the_duel() -> void:
 func _missed(minutes: float) -> PackedStringArray:
 	var out := PackedStringArray()
 	var short := minutes < 4.0
-	if minutes < 1.5:
+	if minutes < 1.5 or in_land:
 		return out
 	var see: Dictionary = SHORT_SEE if short else MUST_SEE
 	var happen: Dictionary = SHORT_HAPPEN if short else MUST_HAPPEN
@@ -823,7 +829,8 @@ func _look() -> void:
 	_stuck("the controls stay faint", acting and g.hub.touch.modulate.a < 0.99 and not (g.activity.lesson != null and g.activity.lesson.done()))
 	_stuck("the picture stays covered", g.activity._fade_a > 0.0 and not host.paused, 90)
 	_stuck("a change of scene hangs", g.activity._leaving and not host.paused, 90)
-	_stuck("slow motion without a reason", Engine.time_scale < FightSpeed.chosen() - 0.001 and g.dev.time_scale > 0.999 and not host.paused, 150)
+	_stuck("slow motion without a reason", Engine.time_scale < FightSpeed.chosen() - 0.001 and g.dev.time_scale > 0.999 and not g.dev.frozen and not host.paused,
+		150 if g.cam.film == null else 400)         # in the open land two great blows can follow each other
 	_stuck("the menu runs in slow motion", Engine.time_scale < 0.999 and host.paused, 3)
 	_stuck("play input is switched off", playing and g.hub.process_mode == Node.PROCESS_MODE_DISABLED, 3)
 	_stuck("fighters hold their pose", acting and not g.activity.hit_stop.held and g.fighters[g.player.id].process_mode == Node.PROCESS_MODE_DISABLED, 20)
@@ -880,8 +887,10 @@ func _places() -> void:
 		if b.alive:
 			_must_be_near(b.pos, half, "body %s" % b.describe())
 	var c := g.cam.cam.global_transform
-	if not c.is_finite() or c.origin.length() > 80.0:
+	var land := g.world.arena.open
+	if not c.is_finite() or c.origin.distance_to(g.player.pos if land else Vector3.ZERO) > (150.0 if land else 80.0):
 		_trouble("the camera is at %s" % c.origin)
+	_stuck("the lens is under the ground", land and g.world.arena.base_floor(c.origin.x, c.origin.z) > c.origin.y + 0.05, 3)
 
 
 func _must_be_near(p: Vector3, half: float, who: String) -> void:

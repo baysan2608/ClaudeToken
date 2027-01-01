@@ -165,9 +165,15 @@ func _follow(dt: float) -> void:
 			need = maxf(need, (_ground(p) + CLEAR - p.y) / (0.35 + 0.1625 * i))
 	_lift = lerpf(_lift, need, 1.0 - exp(-(16.0 if need > _lift else 4.0) * dt)) if dt > 0.0 else need
 	eye.y += maxf(0.0, _lift)
+	eye = _out_of_the_ground(eye)
 	var at := _pivot + right * 0.7 - _dir(rig.pitch) * 6.0 * Vector3(1, 0, 1) + Vector3(0, 0.25 - 6.0 * sin(rig.pitch), 0)
 	pose = Transform3D(Basis.looking_at(at - eye, Vector3.UP), eye)
 	fov = _lens
+
+
+## A peak can break out right under the lens, between two pictures.
+func _out_of_the_ground(eye: Vector3) -> Vector3:
+	return Vector3(eye.x, maxf(eye.y, _ground(eye) + 0.3), eye.z) if rig.arena != null else eye
 
 
 func _ground(p: Vector3) -> float:
@@ -307,7 +313,7 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 	if _film > 0.0:
 		var k := smoothstep(0.0, 1.0, _film)
 		var breath := Vector3(sin(_clock * 0.9) + 0.5 * sin(_clock * 2.1), sin(_clock * 1.1 + 2.0) + 0.5 * sin(_clock * 1.7), 0.0) * 0.045      # held by hand
-		var e := pose.origin.lerp(_eye, k)
+		var e := _out_of_the_ground(pose.origin.lerp(_eye, k))
 		var a := (pose.origin - pose.basis.z * 10.0).lerp(_at + breath, k)
 		pose = Transform3D(Basis.looking_at(a - e, Vector3.UP), e)
 		fov = lerpf(fov, lens, k) if on > 0.01 else lerpf(fov, _lens, 1.0 - k * 0.5)

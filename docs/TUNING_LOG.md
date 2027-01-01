@@ -874,3 +874,5 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | The wave seen from behind | white foam all over, pleated | deep water with streaks that lie down its back, heaving slowly | it is what one sees of it for most of its way; it looked like a hill of crumpled paper |
 | Spray the wave has passed | cut by it in straight lines | fades where the water stands over it, gone behind the crest (`wave_over`) | white patches stood on the wall of water |
 | Heaped earth | smooth, and glossy once a wave had been over it | in clods of 2 m, dark when wet, a puddle only here and there | the ridge under the teeth looked like a slug |
+| Ground that heaves under somebody | half a metre at once was a wall: they were thrown a metre aside | lifts them with it | found by the random player in a fight with the Warden |
+| The lens when a peak breaks out under it | under the ground for a picture | never lower than 0.3 m over it, in the menu 0.45 m | the same |

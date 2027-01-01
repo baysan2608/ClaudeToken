@@ -191,6 +191,7 @@ static func skin_mesh(along: int, round_: int, threads: int) -> ArrayMesh:
 
 func reset() -> void:
 	state = S.IDLE
+	arena = null
 	count = 0
 	age = 0.0
 	_mass = 0.0

@@ -181,6 +181,63 @@ func test_the_view_is_left_alone() -> void:
 	_done()
 
 
+## The land is 25 MB and 7,000 objects: a court must not carry it along.
+func test_the_land_is_given_back() -> void:
+	_enter("open_land")
+	for e in 4:
+		g.player.element = e
+		g.player.focus = Sim.FOCUS_MAX
+		var f := InputEventKey.new()
+		for key: Key in [KEY_SPACE, KEY_R]:       # a ride, and a form
+			f.physical_keycode = key
+			f.pressed = true
+			Input.parse_input_event(f.duplicate())
+			Input.flush_buffered_events()
+			_go(70)
+			f.pressed = false
+			Input.parse_input_event(f.duplicate())
+			Input.flush_buffered_events()
+			_go(40)
+	var left: WeakRef = weakref(g.world.wild.map)
+	g.load_scenario("spar")
+	_go(10)
+	await host.process_frame
+	await host.process_frame
+	check(left.get_ref() == null, "nobody holds on to it")
+	_done()
+
+
+## The Colours page looks at the fighter from low before them: on a slope the lens stays out of the hill.
+func test_the_menu_looks_from_above_the_ground() -> void:
+	_enter("open_land")
+	var land := g.world.arena
+	var at := Vector2.ZERO
+	var most := 0.0
+	for x in range(-60, 61, 4):
+		for z in range(-60, 61, 4):
+			var rise := absf(land.base_floor(x + 3.0, z) - land.base_floor(x - 3.0, z))
+			if rise > most and rise < 3.5 and land.base_floor(x, z) > WildMap.LEVEL + 1.0:
+				most = rise
+				at = Vector2(x, z)
+	check(most > 2.0, "a slope to stand on: %.1f m over 6" % most)
+	var low := INF
+	for k in 4:
+		g.player.pos = Vector3(at.x, land.base_floor(at.x, at.y), at.y)
+		g.player.vel = Vector3.ZERO
+		g.player.facing = k * PI * 0.5
+		_go(12)
+		g.open_menu()
+		g.hub.settings_panel.show_page(SettingsPanel.Page.LOOK)
+		for i in 60:
+			g.hub.settings_panel.court._process(1.0 / 60.0)
+			var eye := g.cam.cam.global_position
+			low = minf(low, eye.y - land.base_floor(eye.x, eye.z))
+		g._resume_and_close()
+		_go(2)
+	check(low > 0.3, "the lens is never lower than %.2f m over the ground" % low)
+	_done()
+
+
 ## The Lab's levers build a rival for a court: in the land they leave the Warden as they are.
 func test_the_lab_leaves_the_warden_alone() -> void:
 	_enter("open_land")

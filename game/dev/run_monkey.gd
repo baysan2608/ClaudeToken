@@ -1,7 +1,7 @@
 extends SceneTree
 ## The long run of Monkey: plays the whole app at random, headless, and prints what broke. Exit code 1 on trouble.
-##   tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd [-- --seed=1 --minutes=30 --no-lab]
-## It uses a save of its own (user://monkey_*.cfg), never the player's.
+##   tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd [-- --seed=1 --minutes=30 --no-lab --land]
+## It uses a save of its own (user://monkey_*.cfg), never the player's. --land: most of it in the open land, in a fight with the Warden.
 
 
 func _initialize() -> void:
@@ -12,6 +12,7 @@ func _go() -> void:
 	var seed_no := 1
 	var minutes := 30.0
 	var lab := true
+	var land := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			seed_no = int(a.substr(7))
@@ -19,11 +20,14 @@ func _go() -> void:
 			minutes = float(a.substr(10))
 		elif a == "--no-lab":
 			lab = false
+		elif a == "--land":
+			land = true
 	var settings := GameSettings.new()
 	settings.storage_path = "user://monkey_settings_%d.cfg" % seed_no
 	GameSettings.set_current(settings)
 	var m := Monkey.new(seed_no)
 	m.with_lab = lab
+	m.in_land = land
 	m.verbose = true
 	var began := Time.get_ticks_msec()
 	var bad := await m.play(self, minutes)

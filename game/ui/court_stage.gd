@@ -267,6 +267,8 @@ func _show(_dt: float) -> void:
 		var t := _world.arena.segment_hit(mid, eye, 0.15)
 		if t >= 0.0:
 			eye = mid.lerp(eye, maxf(t, 0.25))
+	if _world.arena.open:          # he may stand on a slope
+		eye.y = maxf(eye.y, _world.arena.base_floor(eye.x, eye.z) + 0.45)
 	# He stands in the middle of his room, not of the screen.
 	var vs := get_viewport().get_visible_rect().size
 	var fov := lerpf(_from_fov, _fov, s)

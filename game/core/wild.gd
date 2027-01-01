@@ -69,6 +69,8 @@ func step(w: CombatWorld) -> void:
 			moving.remove_at(i)
 	if w.tick % BURN_EVERY == 0:
 		_burn(w)
+	for a in w.actors:             # who stands on ground that heaves goes up with it: to walk on, half a metre of it at once is a wall
+		a.pos.y = maxf(a.pos.y, map.height(a.pos.x, a.pos.z))
 
 
 static func _sooner(a: Array, b: Array) -> bool:
