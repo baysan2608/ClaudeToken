@@ -131,12 +131,12 @@ func handle(evs: Array[Dictionary]) -> void:
 			film.rig.shake(clampf(float(e.get("k", 0.7)) * (1.0 - eye.distance_to(e.at) / 45.0), 0.0, 0.6))
 
 
-## How much darker the day gets for a great form (FilmCam), and how the picture is flooded by its light.
+## How much darker the day gets for a great form (FilmCam), and how the picture is flooded by its light, against which the eye then closes.
 func dim(k: float) -> void:
 	if env == null:
 		return
 	var calm := VfxMaterials.flash_scale()
-	var e := float(_theme.exposure) * (1.0 - 0.62 * k) * (1.0 + 1.5 * greats.heat * calm)
+	var e := float(_theme.exposure) * (1.0 - 0.62 * k) * (1.0 - 0.42 * greats.glare * (1.0 - k)) * (1.0 + 1.9 * greats.heat * calm)
 	if absf(e - env.tonemap_exposure) > 0.002:
 		env.tonemap_exposure = e
 

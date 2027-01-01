@@ -113,6 +113,8 @@ func _run() -> void:
 		if time >= at[next]:
 			var t1 := Time.get_ticks_msec()
 			root.disable_3d = false
+			if next == 0:
+				RenderingServer.force_draw(false)      # the first picture of all has no shadows nearby yet
 			RenderingServer.force_draw(false)
 			var img := root.get_texture().get_image()
 			root.disable_3d = true

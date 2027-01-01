@@ -39,16 +39,19 @@ void vertex() {
 
 void fragment() {
 	float t = TIME + v_how.g * 17.0;
-	vec2 p = vec2((v_uv.x - 0.5) * v_how.b, v_uv.y);
-	mediump vec4 a = texture(grunge_tex, vec2(p.x * 0.55 + v_how.g * 5.0, p.y * 0.36 - t * 0.62));
-	mediump vec4 b = texture(grunge_tex, vec2(p.x * 1.15 - v_how.g * 3.0, p.y * 0.80 - t * 1.13));
-	mediump float n = a.r * 0.62 + b.g * 0.38;
-	float x = abs(v_uv.x - 0.5 + (a.g - 0.5) * 0.32 * v_uv.y) * 2.0;
-	// wide and even at the foot, torn into tongues above
-	mediump float body = (1.0 - smoothstep(0.30, 1.0, x + v_uv.y * 0.35)) * (1.0 - v_uv.y * 0.74);
-	mediump float f = smoothstep(0.52, 1.02, n * 1.05 + body * (0.45 + 0.27 * v_how.r) - 0.22 * v_uv.y - 0.08);
-	f *= smoothstep(0.0, 0.06, v_uv.y) * min(v_how.r * 2.0, 1.0);
-	mediump vec3 c = vec3(1.0, 0.20 + 0.42 * f, 0.015 + 0.20 * f * f) * (f * f * 2.6 + f * 0.7);
-	ALBEDO = c * v_air.a;
-	ALPHA = f * 0.35;
+	float up = v_uv.y;
+	vec2 p = vec2((v_uv.x - 0.5) * v_how.b, up);
+	mediump vec4 a = texture(grunge_tex, vec2(p.x * 0.50 + v_how.g * 5.0, up * 0.30 - t * 0.55));
+	mediump vec4 b = texture(grunge_tex, vec2(p.x * 1.25 - v_how.g * 3.0, up * 0.75 - t * 1.05));
+	float x = (v_uv.x - 0.5) * 2.0 + (a.g - 0.5) * 0.9 * up;
+	// several tongues stand side by side, each as high as it just is, and their tips tear off
+	mediump float tongue = texture(grunge_tex, vec2(x * v_how.b * 0.24 + v_how.g * 7.0, t * 0.17)).r * 0.65 + texture(grunge_tex, vec2(x * v_how.b * 0.62 + v_how.g * 2.0, t * 0.31)).g * 0.5;
+	mediump float top = (0.10 + 1.05 * smoothstep(0.28, 0.86, tongue)) * (1.0 - x * x) * (0.60 + 0.40 * v_how.r);
+	mediump float n = a.r * 0.5 + b.g * 0.5;
+	mediump float f = smoothstep(0.0, 0.34, top - up * 0.92 + (n - 0.52) * (0.30 + 0.75 * up));
+	f *= smoothstep(0.0, 0.20, up + (b.r - 0.5) * 0.20) * min(v_how.r * 2.5, 1.0);
+	mediump vec3 c = mix(vec3(0.80, 0.060, 0.004), vec3(1.0, 0.24, 0.018), smoothstep(0.05, 0.60, f));
+	c = mix(c, vec3(1.0, 0.50, 0.11), smoothstep(0.60, 1.0, f) * (1.0 - 0.7 * up));
+	ALBEDO = c * f * (0.80 + 0.75 * f) * v_air.a;
+	ALPHA = f * 0.70;
 }

@@ -54,7 +54,7 @@ void fragment() {
 	mediump float depth = max(v_deep, 0.0) / max(0.25, -view.y + 0.15);
 	mediump float hid = 1.0 - exp(-depth * 0.85);
 	mediump float under = 1.0 - exp(-depth * 0.35);
-	vec3 body = mix(deep_color * 3.4 + vec3(0.02, 0.05, 0.035), deep_color * 1.5, under) * (wild_ambient(vec3(0.0, 1.0, 0.0)) * 1.5 + sun_glow * 0.35);
+	vec3 body = mix(deep_color * 1.7 + vec3(0.016, 0.026, 0.014), deep_color * 1.05, under) * (wild_ambient(vec3(0.0, 1.0, 0.0)) * 1.5 + sun_glow * 0.35);
 	// foam: a thin line that comes and goes at the edge, and what a wave leaves
 	mediump vec4 g = texture(grunge_tex, p * 0.21 + s * 0.4 + TIME * 0.006);
 	mediump float lap = v_deep - 0.05 - 0.05 * sin(TIME * 0.8 + p.x * 0.7 + p.y * 0.5);

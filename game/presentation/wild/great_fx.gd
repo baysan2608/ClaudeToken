@@ -30,7 +30,8 @@ class Show:
 
 
 var world: CombatWorld
-var heat := 0.0                  # 0 to 1: how much the picture is flooded with light just now (Film)
+var heat := 0.0                  # 0 to 1: how much the picture is flooded with light just now (WildView.dim)
+var glare := 0.0                 # 0 to 1: how far the eye has closed against it
 var gathers := {}                # actor id -> s: who gathers
 var _view: WildView
 var _shared := {}
@@ -79,6 +80,7 @@ func clear() -> void:
 	_shows.clear()
 	gathers.clear()
 	heat = 0.0
+	glare = 0.0
 	_flash = 0.0
 	for n in _gather:
 		if n != null:
@@ -409,6 +411,13 @@ func _burst(g: Great, water: bool) -> void:
 	for i in 30:
 		var d := Vector3(_rng.randfn(), absf(_rng.randfn()) * 0.9 + 0.1, _rng.randfn()).normalized()
 		_view.puffs.puff(g.at + d * r * 0.7 + Vector3.UP * 1.5, d * _rng.randf_range(14.0, 30.0), r * 0.8, _rng.randf_range(5.0, 9.5) * (0.6 + 0.4 * g.power), _rng.randf_range(2.2, 4.4), WildPuffs.SMOKE, 0.92, 2.4, 1.6, 1.0, _rng.randf() * 0.10)
+	# what of it goes on rising: a stem and the cap it carries up
+	for i in range(6 + 4 * _quality):
+		var a := _rng.randf() * TAU
+		var cap := i % 3 > 0
+		var out := Vector3(cos(a), 0, sin(a)) * (_rng.randf_range(2.0, 5.5) if cap else 0.8)
+		_view.puffs.puff(g.at + out * 0.6 + Vector3.UP * (3.0 if cap else 1.0), out + Vector3(0, _rng.randf_range(15.0, 21.0) if cap else _rng.randf_range(7.0, 13.0), 0) * (0.6 + 0.5 * g.power), r * 0.9,
+			_rng.randf_range(9.0, 14.0) * (0.55 + 0.45 * g.power) * (1.0 if cap else 0.62), _rng.randf_range(6.5, 10.0), WildPuffs.SMOKE.lerp(WildPuffs.ASH, _rng.randf() * 0.3), 0.86, 0.42, 0.9, 0.9, _rng.randf() * 0.12)
 	# a ring of dust and flame that runs out over the grass
 	for i in 30:
 		var a := TAU * (i + _rng.randf()) / 30.0
@@ -446,7 +455,6 @@ func _build(s: Show) -> void:
 
 func look(eye: Vector3, dt: float) -> void:
 	_clock += dt
-	heat = maxf(0.0, heat - dt * 1.6)
 	_flash = maxf(0.0, _flash - dt * 1.1)
 	var late := (Engine.get_physics_interpolation_fraction() - 1.0) * Sim.DT
 	var spots: Array[Vector4] = []
@@ -519,7 +527,8 @@ func look(eye: Vector3, dt: float) -> void:
 	_view.puffs.lit_by(_lamp.position, 46.0 if _lamp_k > 0.05 else 0.0, Vector3(1.0, 0.42, 0.13) * _lamp_k * 0.55)
 	_view.glow(spots)
 	_view.in_storm(storm)
-	heat = maxf(heat, _flash * _flash)
+	heat = pow(_flash, 7.0)
+	glare = move_toward(glare, clampf((lamp - 2.0) / 7.0, 0.0, 1.0), dt * (4.5 if lamp > 2.0 + 7.0 * glare else 0.5))
 
 
 func _wave(s: Show, late: float) -> void:

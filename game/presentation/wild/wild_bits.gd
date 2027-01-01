@@ -6,7 +6,7 @@ const CAPS := [120, 220, 340]
 const STRIDE := 20
 
 const CLOD := Color(0.17, 0.115, 0.075, 0.8)
-const STONE := Color(0.44, 0.33, 0.24, 0.85)
+const STONE := Color(0.34, 0.245, 0.175, 0.85)
 const WOOD := Color(0.30, 0.20, 0.12, 4.5)
 const WATER := Color(0.55, 0.68, 0.72, 1.3)
 const CINDER := Color(0.06, 0.05, 0.045, 0.9)
@@ -79,7 +79,7 @@ func bit(at: Vector3, vel: Vector3, size: float, color: Color, glow := 0.0, wate
 	var ground := _view.map.height(down.x, down.y) if _view.map.chunks.has(Vector2i(floori(down.x / 32.0), floori(down.y / 32.0))) else _view.map.land(down.x, down.y)
 	if ground < WildMap.LEVEL:
 		ground = WildMap.LEVEL - 1.0
-	var c := color.lerp(color * 1.5, rng.randf()) * rng.randf_range(0.7, 1.1)
+	var c := color.lerp(color * 1.3, rng.randf()) * rng.randf_range(0.65, 1.0)
 	var life := up + (0.3 if water else stays * rng.randf_range(0.6, 1.2))
 	var o := _at * STRIDE
 	var one := [vel.x, size, ground, at.x, vel.y, 0.0, g, at.y, vel.z, 0.0, glow, at.z, c.r, c.g, c.b, color.a, now + delay, life, rng.randf(), 1.0 if water else 0.0]
