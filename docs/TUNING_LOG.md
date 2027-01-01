@@ -873,3 +873,4 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | Dust of teeth and stamp close to the lens | 0.62 and 0.45 thick at any distance | down to 0.19 and 0.34 | 1.3 s of plain dust before the peak |
 | The wave seen from behind | white foam all over, pleated | deep water with streaks that lie down its back, heaving slowly | it is what one sees of it for most of its way; it looked like a hill of crumpled paper |
 | Spray the wave has passed | cut by it in straight lines | fades where the water stands over it, gone behind the crest (`wave_over`) | white patches stood on the wall of water |
+| Heaped earth | smooth, and glossy once a wave had been over it | in clods of 2 m, dark when wet, a puddle only here and there | the ridge under the teeth looked like a slug |

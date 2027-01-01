@@ -272,11 +272,13 @@ func crater(p: Vector3, r: float, deep: float) -> void:
 	paint(p, r * 1.45, Tone.SOIL, 1.0, 0.55)
 
 
-## The ground heaved up round p.
+## The ground heaved up round p, in clods.
 func mound(p: Vector3, r: float, up: float) -> void:
+	var clods := minf(up, 1.2) * 0.17
 	shape(p, r, func(ix: int, iz: int, h: float) -> float:
 		var t := Vector2(ix - p.x, iz - p.z).length() / r
-		return h + up * (1.0 - smoothstep(0.15, 1.0, t)) * (1.0 + 0.5 * _fine.get_noise_2d(ix * 2.3, iz * 2.3 + 40.0)))
+		var k := 1.0 - smoothstep(0.15, 1.0, t)
+		return h + k * (up * (1.0 + 0.5 * _fine.get_noise_2d(ix * 2.3, iz * 2.3 + 40.0)) + clods * _fine.get_noise_2d(ix * 5.7 + 13.0, iz * 5.7)))
 
 
 ## Leaves a trace of `what` round p, full within `core` of the radius. Never less than what is there; `amount` below 0 takes it away.

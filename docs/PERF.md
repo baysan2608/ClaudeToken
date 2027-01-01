@@ -206,7 +206,7 @@ Triangles and draw calls of one picture (`dev/great_lab.gd`; four views, the woo
 
 | Quality | In the wood | Elsewhere | Of these for shadows |
 |---|---|---|---|
-| 2 | 3.0 M, 494 draws | 1.5 to 2.0 M | 0.5 to 0.85 M |
+| 2 | 2.4 M, 440 to 540 draws (final kit) | 1.5 to 2.0 M | 0.5 to 0.76 M |
 | 1 | 1.5 M, 417 | 0.8 to 1.4 M | 0.16 to 0.26 M |
 | 0 | 0.77 M, 314 | 0.34 to 0.64 M | 0.05 to 0.08 M |
 

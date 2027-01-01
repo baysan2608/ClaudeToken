@@ -132,6 +132,7 @@ void fragment() {
 	}
 	mediump float wet = clamp(max(t.b, wetness * 0.75) + (1.0 - smoothstep(0.02, 0.30, v_w.y)) * 0.9, 0.0, 1.0);
 	a *= mix(vec3(1.0), vec3(0.50, 0.47, 0.44), wet);
+	wet *= mix(1.0, 0.22 + 0.55 * smoothstep(0.50, 0.68, g2.r), soil * smoothstep(0.1, 0.5, v_w.y));       // loose earth drinks it: dark, and only here and there a puddle
 	a = mix(a, vec3(0.80, 0.86, 0.92), smoothstep(0.2, 0.7, t.a + rag * 0.5) * 0.9);
 	n = normalize(n + bump * fine * 0.9);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
