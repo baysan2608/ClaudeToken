@@ -209,9 +209,9 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 			Sim.Element.EARTH:       # up, and down the line of teeth to where the peak comes
 				struck = struck or g.data.peak != null
 				var go := clampf(float(g.data.at) / float(g.data.long), 0.0, 1.0)
-				eye = g.from - g.dir * (8.0 + 3.0 * p) + right * 3.0 + Vector3(0, 3.0 + 4.5 * go * p, 0)
-				at = g.from + g.dir * lerpf(10.0, float(g.data.long), go) + Vector3(0, 1.5 + (g.height * 0.42 if struck else 1.0), 0)
-				lens = 58.0 if not struck else 56.0
+				eye = g.from - g.dir * (8.5 + 4.5 * p) + right * 3.2 + Vector3(0, 1.9 + 1.5 * go * p, 0)
+				at = g.from + g.dir * lerpf(10.0, float(g.data.long), go) + Vector3(0, 1.2 + (g.height * 0.40 if struck else 1.0), 0)
+				lens = 58.0 if not struck else 62.0
 				if struck and _since > 90.0:
 					_since = 0.0
 			Sim.Element.WATER:

@@ -105,7 +105,8 @@ static func _spline(p: Array[Vector2], u: float) -> Vector2:
 	return b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a)))
 
 
-## A strip for waves of up to `cols` columns to be stretched over: three vertices a column.
+## A strip for waves of up to `cols` columns to be stretched over: three vertices a column. How much longer the way from the end of the back to a point
+## is along the water than along the ground, in heights of the wave, stands in CUSTOM0.zw (as it curls, as a hump).
 static func _make_wave(cols: int) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
@@ -114,6 +115,12 @@ static func _make_wave(cols: int) -> ArrayMesh:
 	var flat := PackedFloat32Array()
 	var ix := PackedInt32Array()
 	var along := (cols - 1) * 3 + 1
+	var far := PackedVector2Array()
+	far.resize(ACROSS + 1)
+	for j in range(1, ACROSS + 1):
+		var u := float(j) / ACROSS
+		var w := float(j - 1) / ACROSS
+		far[j] = far[j - 1] + Vector2(_spline(CURL, u).distance_to(_spline(CURL, w)), _spline(HUMP, u).distance_to(_spline(HUMP, w)))
 	for i in along:
 		for j in ACROSS + 1:
 			var u := float(j) / ACROSS
@@ -125,7 +132,7 @@ static func _make_wave(cols: int) -> ArrayMesh:
 			n.append(Vector3(0, ta.x, -ta.y))
 			uv.append(Vector2(i / 3.0, u))
 			uv2.append(b)
-			flat.append_array([-tb.y, tb.x, 0.0, 0.0])
+			flat.append_array([-tb.y, tb.x, far[j].x - (a.x - CURL[0].x), far[j].y - (b.x - HUMP[0].x)])
 	for i in along - 1:
 		for j in ACROSS:
 			var a := i * (ACROSS + 1) + j
@@ -141,6 +148,18 @@ static func _make_wave(cols: int) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	return m
+
+
+## The veil of spray that flies off the crest: UV.x the column, UV.y from the crest outwards.
+static func _make_veil(cols: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in (cols - 1) * 2:
+		for j in 4:
+			for c: Vector2 in [Vector2(i, j), Vector2(i + 1, j), Vector2(i + 1, j + 1), Vector2(i, j), Vector2(i + 1, j + 1), Vector2(i, j + 1)]:
+				st.set_uv(Vector2(c.x * 0.5, c.y / 4.0))
+				st.add_vertex(Vector3(c.x, c.y, 0))
+	return st.commit()
 
 
 static func _make_funnel() -> ArrayMesh:
@@ -168,6 +187,18 @@ static func _make_funnel() -> ArrayMesh:
 	return m
 
 
+static func _make_stream(n := 3, steps := 56) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q in n:
+		for i in steps:
+			for c: Vector2 in [Vector2(i, 0), Vector2(i + 1, 0), Vector2(i + 1, 1), Vector2(i, 0), Vector2(i + 1, 1), Vector2(i, 1)]:
+				st.set_uv(Vector2(c.x / steps, c.y))
+				st.set_uv2(Vector2(float(q) / n, 0))
+				st.add_vertex(Vector3(c.x, c.y, q))
+	return st.commit()
+
+
 func _piece(mesh: Mesh, shader: String, priority: int, own := {}) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -175,7 +206,7 @@ func _piece(mesh: Mesh, shader: String, priority: int, own := {}) -> MeshInstanc
 	m.render_priority = priority
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.custom_aabb = AABB(Vector3(-500, -200, -500), Vector3(1000, 600, 1000))
+	mi.extra_cull_margin = 16384.0          # the shader says where it is
 	add_child(mi)
 	return mi
 
@@ -395,11 +426,12 @@ func _build(s: Show) -> void:
 	match g.element:
 		Sim.Element.WATER:
 			var w := _piece(_wave_mesh, "great_wave", 1)
-			s.nodes.append(w)
-			s.mats.append(w.material_override)
+			var veil := _piece(_make_veil(25), "great_veil", 3)
+			s.nodes.append_array([w, veil])
+			s.mats.append_array([w.material_override, veil.material_override])
 		Sim.Element.FIRE:
 			var b := _piece(_ball(), "great_sun", 2)
-			b.custom_aabb = AABB()
+			b.extra_cull_margin = 0.0
 			var h := _piece(_card(), "great_glow", 7)
 			h.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 			s.nodes.append_array([b, h])
@@ -501,12 +533,17 @@ func _wave(s: Show, late: float) -> void:
 		cols.append(Vector4(p.x, float(g.data.cols[i][1]), p.z, high * float(g.data.cols[i][0])))
 	var n := cols.size()
 	cols.resize(40)
-	m.set_shader_parameter("cols", cols)
-	m.set_shader_parameter("col_n", n)
-	m.set_shader_parameter("dir", g.dir)
-	m.set_shader_parameter("side", g.side)
-	m.set_shader_parameter("curl", smoothstep(0.5, 1.4, g.t) * (1.0 - 0.4 * smoothstep(g.life * 0.7, g.life, g.t)))
-	m.set_shader_parameter("mud", clampf(float(g.data.way) / 60.0, 0.0, 0.75) * (0.3 if g.data.lake else 1.0))
+	var way: float = float(g.data.way) + float(g.data.speed) * late
+	for q in s.mats:
+		q.set_shader_parameter("cols", cols)
+		q.set_shader_parameter("col_n", n)
+		q.set_shader_parameter("dir", g.dir)
+		q.set_shader_parameter("side", g.side)
+		q.set_shader_parameter("curl", smoothstep(0.35, 1.2, g.t) * (1.0 - 0.4 * smoothstep(g.life * 0.7, g.life, g.t)))
+		q.set_shader_parameter("run", way)
+		q.set_shader_parameter("most", high)
+		q.set_shader_parameter("back", clampf((way + 2.5) / (3.0 * maxf(high, 0.5)), 0.05, 1.0))      # it has not got a back yet where it began
+	m.set_shader_parameter("mud", clampf(way / 60.0, 0.0, 0.75) * (0.3 if g.data.lake else 1.0))
 	if s.next > 0.0 or high < 0.8:
 		return
 	s.next = [0.060, 0.036, 0.024][_quality]
@@ -521,10 +558,8 @@ func _wave(s: Show, late: float) -> void:
 	var at := _rng.randf()
 	if at < 0.5:        # spindrift off the crest, left behind by it
 		_view.puffs.puff(foot + Vector3.UP * h * 0.98 + g.dir * h * 0.2, run * _rng.randf_range(0.35, 0.75) + Vector3(0, 2.0 + 0.3 * h, 0), 0.5 + h * 0.06, 1.4 + h * 0.28, _rng.randf_range(0.9, 1.7), WildPuffs.SPRAY, 0.42, 1.0, -4.0)
-	elif at < 0.85:     # the white water it pushes along
+	else:               # the white water it pushes along
 		_view.puffs.puff(foot + g.dir * h * _rng.randf_range(0.55, 0.9) + Vector3.UP * 0.5, run * 1.05 + Vector3(0, _rng.randf_range(1.5, 4.5), 0), 0.6 + h * 0.07, 1.5 + h * 0.20, _rng.randf_range(0.6, 1.1), WildPuffs.SPRAY, 0.60, 0.9, -5.0)
-	else:               # what it leaves
-		_view.puffs.puff(foot - g.dir * h * 2.0 + Vector3.UP * 0.3, run * 0.2, 1.0, 2.0 + h * 0.3, _rng.randf_range(1.5, 2.6), WildPuffs.SPRAY, 0.25, 1.2, 0.2)
 	_view.bits.burst(foot + Vector3.UP * h * 0.95 + g.dir * h * 0.4, run * 0.9 + Vector3.UP * 3.0, 3, 0.25, 1.5, Vector2(0.05, 0.05 + 0.016 * h), WildBits.WATER, 0.0, true)
 	WorldForce.push(foot + g.dir * (h + 3.0), 0.5, 0.0, 9.0)
 
@@ -589,6 +624,7 @@ var _gather_lamp := 0.0
 var _gather_at := Vector3.ZERO
 var _gather_storm := Vector4.ZERO
 var _gather_next := 0.0
+var _stream: MeshInstance3D
 var _floats: Array[Vector4] = []           # Earth: stones that have left the ground: angle, radius, height, size
 
 
@@ -606,6 +642,8 @@ func _gathering(dt: float, _late: float) -> void:
 	for i in _gather.size():
 		if _gather[i] != null and (who == null or who.action.element != i):
 			_gather[i].visible = false
+	if _stream != null and (who == null or who.action.element == Sim.Element.EARTH):
+		_stream.visible = false
 	if who == null:
 		_grow = 0.0
 		_floats.clear()
@@ -619,6 +657,13 @@ func _gathering(dt: float, _late: float) -> void:
 	_gather[el].visible = true
 	var p := who.pos
 	var k := _grow * (0.25 + 0.75 * power)
+	match el:
+		Sim.Element.FIRE:
+			_flow(0.0, p + Vector3.UP * 0.3, Great.sun_over(who, power), Vector2(1.5 + 2.2 * k, lerpf(Great.SUN_R.x, Great.SUN_R.y, power) * 0.5), Vector2(0.5, 0.9 + 1.6 * k), 0.9, 2.6)
+		Sim.Element.WATER:
+			_flow(1.0, p + Vector3.UP * 0.15, p + Vector3.UP * (2.2 + 1.4 * k), Vector2(3.0 + 1.6 * k, 1.3), Vector2(0.45, 0.30 + 0.3 * k), 0.75, 2.2)
+		Sim.Element.AIR:
+			_flow(2.0, p + Vector3.UP * 0.2, p + Vector3.UP * (4.0 + 7.0 * k), Vector2(2.0 + 2.4 * k, 3.5 + 4.0 * k), Vector2(0.5, 1.6), 1.1, 4.6)
 	var due := _gather_next <= 0.0
 	if due:
 		_gather_next = [0.10, 0.06, 0.045][_quality]
@@ -668,6 +713,8 @@ func _gathering(dt: float, _late: float) -> void:
 			m.set_shader_parameter("dir", way)
 			m.set_shader_parameter("side", side)
 			m.set_shader_parameter("curl", 0.0)
+			m.set_shader_parameter("most", high)
+			m.set_shader_parameter("back", clampf(3.6 / (3.0 * maxf(high, 0.3)), 0.05, 1.0))
 			if due:
 				var x := _rng.randf_range(-half, half) * 0.8
 				var q := p + way * 5.0 + side * x
@@ -691,8 +738,8 @@ func _gathering(dt: float, _late: float) -> void:
 			_gather_lamp = 2.0 + 5.0 * k
 			_gather_at = at
 			if due:          # fire climbs to it in a turning stair
-				for i in 2:
-					var a := _clock * 3.4 + PI * i + _rng.randf() * 0.5
+				for i in 1:
+					var a := _clock * 3.4 + _rng.randf() * TAU
 					var out := Vector3(cos(a), 0, sin(a))
 					var h := _rng.randf()
 					var q := p.lerp(at, h * 0.8) + out * lerpf(2.6, r * 0.8, h)
@@ -724,6 +771,22 @@ func _gathering(dt: float, _late: float) -> void:
 				_view.puffs.puff(q, Vector3(-out.z, 0.15, out.x) * (7.0 + 5.0 * k) - out * 2.0, 0.4, 1.6, 0.9, WildPuffs.DUST, 0.26, 0.9, 0.8)
 
 
+## Three ribbons of fire, water or wind that wind round whoever gathers.
+func _flow(what: float, from: Vector3, to: Vector3, radii: Vector2, width: Vector2, turns: float, spin: float) -> void:
+	if _stream == null:
+		_stream = _piece(_make_stream(), "great_stream", 6)
+	_stream.visible = true
+	var m := _stream.material_override as ShaderMaterial
+	m.set_shader_parameter("what", what)
+	m.set_shader_parameter("a", from)
+	m.set_shader_parameter("b", to)
+	m.set_shader_parameter("radii", radii)
+	m.set_shader_parameter("width", width)
+	m.set_shader_parameter("turns", turns)
+	m.set_shader_parameter("spin", spin)
+	m.set_shader_parameter("grown", _grow)
+
+
 func _gather_piece(el: int) -> Node3D:
 	match el:
 		Sim.Element.EARTH:
@@ -749,7 +812,7 @@ func _gather_piece(el: int) -> Node3D:
 	var parts: Array[MeshInstance3D] = []
 	if el == Sim.Element.FIRE:
 		parts = [_piece(_ball(), "great_sun", 2), _piece(_card(), "great_glow", 7)]
-		parts[0].custom_aabb = AABB()
+		parts[0].extra_cull_margin = 0.0
 		parts[1].custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 	else:
 		parts = [_piece(_funnel_mesh, "great_storm", 3), _piece(_funnel_mesh, "great_storm", 4, {"shell": 1.0}), _piece(_disc(), "great_cloud", 2)]

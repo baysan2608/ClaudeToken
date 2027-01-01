@@ -259,7 +259,8 @@ static func _heap(heaps: Dictionary, k: Vector2i, one: PackedFloat32Array) -> vo
 	if h.is_empty():
 		heaps[k] = [one, at, at]
 		return
-	(h[0] as PackedFloat32Array).append_array(one)
+	var all: PackedFloat32Array = h[0]      # (`as` would make a copy)
+	all.append_array(one)
 	h[1] = (h[1] as Vector3).min(at)
 	h[2] = (h[2] as Vector3).max(at)
 
