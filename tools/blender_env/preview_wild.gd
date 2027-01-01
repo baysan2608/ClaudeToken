@@ -5,6 +5,7 @@ extends SceneTree
 const KIT := "res://assets/wild/wild_kit.glb"
 const TREES := 5
 const TREE_H: Array[float] = [12.5, 14.5, 9.5, 11.0, 5.0]
+const TOOTH_BEDS := deg_to_rad(8.5)      # the beds of a tooth stand on edge, this far from upright (wild_stone.py, LEAN)
 const GAP := 30.0                # m between two trees of the row
 const WOOD := Vector3(0, 0, -600)      # a wood, drawn as the game would: level a near, b, c beyond
 const LEVELS := Vector3(0, 0, 300)     # the same tree in two levels side by side
@@ -43,7 +44,9 @@ void fragment() {
 	EMISSION = c.rgb * (env_ambient(n) * c.a + shadow_fill) * f.a + f.rgb;
 }
 """
-# beds lie across the long axis of the thing, in metres of the world however large it is; the baked openness and wear come from the mesh
+# Stone, mapped in metres of the world however large the thing is; its beds stay where they are in the stone. A side that is broken across the beds shows the set "strata",
+# a side that is one bed shows cracks without a direction (the relief of "basalt") in the colour of that bed. On large things the set is looked at a second time, 4.3 times
+# as large: detail for the eye at 30 m. Two to five lookups a pixel. Openness and wear of the edges come from the mesh.
 const STONE := """
 shader_type spatial;
 render_mode ambient_light_disabled, fog_disabled, specular_disabled;
@@ -51,47 +54,77 @@ render_mode ambient_light_disabled, fog_disabled, specular_disabled;
 #include "res://presentation/shaders/env_light.gdshaderinc"
 uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_tex : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform vec3 beds = vec3(0.0, 1.0, 0.0);
+uniform sampler2D face_color : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D face_detail : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 beds = vec3(0.0, 1.0, 0.0);      // across the beds, in the model
 uniform float tile = 4.0;
-uniform float bare = 0.0;
+uniform float laid = 1.0;                      // 0: a set without beds, the same on all sides
+uniform float large = 0.0;                     // 1: looked at a second time, larger
+uniform float calm = 0.0;                      // softens the bands
+uniform vec3 mean_color = vec3(0.45, 0.30, 0.20);      // of the set, linear
+uniform float ground = 0.0;                    // where the ground is in the model
+uniform float soiled = 0.25;                   // up to here (share of its size) earth clings to it
+uniform vec3 earth = vec3(0.085, 0.055, 0.033);
+uniform float plain = 0.0;                     // 1: clay, to judge the shape
 varying vec3 v_p;
 varying vec3 v_n;
 varying vec3 v_w;
-varying vec3 v_b;
-varying flat float v_s;
+varying float v_up;
 void vertex() {
-	v_s = length(MODEL_MATRIX[0].xyz);
-	v_p = VERTEX * v_s + MODEL_MATRIX[3].xyz * 0.37;
+	vec3 at = MODEL_MATRIX[3].xyz;
+	v_p = VERTEX * length(MODEL_MATRIX[0].xyz) + fract(at.zxy * 0.137) * 4.0;      // no two of them show the same piece of rock
 	v_n = NORMAL;
-	v_b = normalize(beds);
 	v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_up = (VERTEX.y - ground) / soiled;
 }
 void fragment() {
-	vec3 n = normalize(v_n);
-	vec3 s = normalize(cross(v_b, abs(v_b.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-	vec3 t = cross(v_b, s);
-	vec3 q = vec3(dot(v_p, s), dot(v_p, t), dot(v_p, v_b));
-	vec3 m = vec3(dot(n, s), dot(n, t), dot(n, v_b));
-	vec3 w = pow(abs(m), vec3(4.0));
-	w /= w.x + w.y + w.z;
-	vec2 ua = vec2(q.y, -q.z) / tile;
-	vec2 ub = vec2(q.x, -q.z) / tile + 0.37;
-	vec2 uc = vec2(q.x, q.y * 0.35) / tile + vec2(0.0, 0.11) + floor(q.z * 2.0) * 0.29;
-	vec4 ca = texture(color_tex, ua), cb = texture(color_tex, ub), cc = texture(color_tex, uc);
-	vec4 da = texture(detail_tex, ua), db = texture(detail_tex, ub), dc = texture(detail_tex, uc);
-	vec4 c = ca * w.x + cb * w.y + cc * w.z;
-	vec2 pa = da.rg * 2.0 - 1.0, pb = db.rg * 2.0 - 1.0, pc = (dc.rg * 2.0 - 1.0) * 0.5;
-	vec3 k = m + (vec3(0.0, pa.x, pa.y) * w.x + vec3(pb.x, 0.0, pb.y) * w.y + vec3(pc.x, pc.y, 0.0) * w.z) * 0.9;
-	vec3 ln = normalize(s * k.x + t * k.y + v_b * k.z);
-	c.rgb = mix(c.rgb, c.rgb * 1.25 + vec3(0.05, 0.04, 0.03), COLOR.g * 0.6);
-	c.rgb = mix(c.rgb, vec3(0.5), bare);
-	vec3 wn = normalize((MODEL_MATRIX * vec4(mix(ln, n, bare), 0.0)).xyz);
+	vec3 b = normalize(beds), s = normalize(cross(b, vec3(0.0, 0.0, 1.0)));
+	mat3 in_beds = mat3(s, cross(b, s), b);
+	vec3 n = normalize(v_n), m = n * in_beds, q = v_p * in_beds / tile;
+	q.z += 0.05 * sin(q.x * 1.9 + 2.0 * sin(q.y * 1.3)) * laid;      // beds are never quite flat: hides that the set comes again every 4 m
+	vec3 dx = dFdx(q), dy = dFdy(q);
+	float face = smoothstep(0.64, 0.84, abs(m.z));
+	vec4 c = vec4(0.0);
+	vec3 k = vec3(0.0);
+	vec3 own = mix(mean_color, textureLod(color_tex, vec2(0.3, -q.z), 7.0).rgb, laid);
+	if (face < 0.99) {
+		bool turned = abs(m.x) > abs(m.y);
+		vec3 f = vec3(1.0, -1.0, 1.0);
+		vec2 u = (turned ? q.yz : q.xz) * f.xy, ux = (turned ? dx.yz : dx.xz) * f.xy, uy = (turned ? dy.yz : dy.xz) * f.xy;
+		vec4 a = textureGrad(color_tex, u, ux, uy);
+		vec2 d = textureGrad(detail_tex, u, ux, uy).rg * 2.0 - 1.0;
+		if (large > 0.0) {
+			vec2 w = u / 4.3 + 0.21;
+			a.rgb *= mix(vec3(1.0), textureGrad(color_tex, w, ux / 4.3, uy / 4.3).rgb / mean_color, 0.5 * large);
+			d = d * 0.8 + (textureGrad(detail_tex, w, ux / 4.3, uy / 4.3).rg * 2.0 - 1.0) * 0.9 * large;
+		}
+		a.rgb = mix(a.rgb, own, calm);
+		c += a * (1.0 - face);
+		k += (turned ? vec3(0.0, d.x, d.y) : vec3(d.x, 0.0, d.y)) * (1.0 - face);
+	}
+	if (face > 0.01) {
+		vec4 a = laid > 0.5 ? textureGrad(face_color, q.xy, dx.xy, dy.xy) : textureGrad(color_tex, q.xy, dx.xy, dy.xy);
+		vec2 d = (laid > 0.5 ? textureGrad(face_detail, q.xy, dx.xy, dy.xy).rg : textureGrad(detail_tex, q.xy, dx.xy, dy.xy).rg) * 2.0 - 1.0;
+		if (laid > 0.5) {
+			a.rgb = own * mix(1.0, clamp(a.g / 0.067, 0.5, 1.6), 0.55);
+		}
+		if (large > 0.0) {
+			d = d + (textureGrad(face_detail, q.xy / 4.3, dx.xy / 4.3, dy.xy / 4.3).rg * 2.0 - 1.0) * 1.6 * large;
+		}
+		c += a * face;
+		k += vec3(d, 0.0) * face;
+	}
+	vec3 wn = normalize((MODEL_MATRIX * vec4(in_beds * (m + k * 0.9 * (1.0 - plain)), 0.0)).xyz);
+	c.rgb = mix(c.rgb, c.rgb * 1.22 + vec3(0.05, 0.04, 0.03), COLOR.g * 0.6);
+	c.rgb = mix(c.rgb, vec3(0.50, 0.40, 0.28), 0.25 * smoothstep(0.55, 0.95, wn.y));      // dust and sun on top
+	c.rgb = mix(c.rgb, earth * (0.6 + 0.8 * c.a), 0.85 * smoothstep(1.0, 0.15, v_up + (1.0 - c.a) * 0.5 - k.x * 0.4));
+	c = mix(c, vec4(0.42, 0.42, 0.42, 1.0), plain);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	float ao = mix(c.a, 1.0, bare) * COLOR.r;
+	float ao = c.a * COLOR.r;
 	vec4 f = env_fog(v_w, INV_VIEW_MATRIX[3].xyz);
-	ALBEDO = c.rgb * mix(1.0, COLOR.r, 0.4) * f.a;
+	ALBEDO = c.rgb * mix(0.55, 1.0, ao) * f.a;
 	ROUGHNESS = 0.9;
-	EMISSION = c.rgb * (env_ambient(wn) * ao + bounce_color * 0.10 * max(-wn.y * 0.5 + 0.5, 0.0) * COLOR.r + shadow_fill * COLOR.r) * f.a + f.rgb;
+	EMISSION = c.rgb * (env_ambient(wn) * ao + bounce_color * 0.10 * max(0.5 - 0.5 * wn.y, 0.0) * COLOR.r + shadow_fill * COLOR.r) * f.a + f.rgb;
 }
 """
 const BLADES := """
@@ -101,11 +134,13 @@ render_mode cull_disabled, ambient_light_disabled, fog_disabled, specular_disabl
 uniform vec3 through = vec3(0.95, 0.84, 0.34);
 varying vec3 v_w;
 varying vec3 v_c;
+varying vec2 v_f;
 void vertex() {
 	v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_f = vec2(COLOR.g, UV.y);
 	float r = fract(COLOR.r + MODEL_MATRIX[3].x * 3.7 + MODEL_MATRIX[3].z * 5.3);
 	vec3 root = vec3(0.055, 0.062, 0.018), tip = mix(vec3(0.20, 0.24, 0.07), vec3(0.42, 0.34, 0.14), r * r);
-	v_c = mix(mix(root, tip, UV.y), mix(vec3(0.85, 0.52, 0.10), vec3(0.80, 0.78, 0.70), step(0.5, COLOR.b)), COLOR.g);
+	v_c = mix(mix(root, tip, UV.y), mix(vec3(0.85, 0.47, 0.05), vec3(0.80, 0.78, 0.70), step(0.5, COLOR.b)), COLOR.g);
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.6));
 }
 void fragment() {
@@ -113,10 +148,11 @@ void fragment() {
 	vec4 f = env_fog(v_w, cam);
 	float behind = pow(clamp(dot(normalize(v_w - cam), sun_dir) * 0.5 + 0.5, 0.0, 1.0), 3.0);
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
-	float ao = 0.35 + 0.65 * UV.y;
-	ALBEDO = v_c * ao * f.a;
+	float ao = mix(0.35 + 0.65 * UV.y, 1.0, v_f.x);
+	vec3 col = mix(v_c, vec3(0.55, 0.27, 0.02), v_f.x * (1.0 - smoothstep(0.22, 0.34, v_f.y)));      // the eye of a flower
+	ALBEDO = col * ao * f.a;
 	ROUGHNESS = 1.0;
-	EMISSION = v_c * (env_ambient(vec3(0.0, 1.0, 0.0)) * ao + through * behind * UV.y * 0.8) * f.a + f.rgb;
+	EMISSION = col * (env_ambient(vec3(0.0, 1.0, 0.0)) * ao + through * behind * UV.y * 0.8) * f.a + f.rgb;
 }
 void light() { DIFFUSE_LIGHT += LIGHT_COLOR * (ATTENUATION * 0.31831 * clamp(dot(NORMAL, LIGHT) * 0.75 + 0.25, 0.0, 1.0)); }
 """
@@ -131,6 +167,7 @@ func _initialize() -> void:
 	root.msaa_3d = Viewport.MSAA_4X
 	root.add_child(_view)
 	root.add_child(_cam)
+	ArenaView._veiled = true      # no curtain before the first pictures
 	_view.build(WildMap.make_wild(), int(a[2]) if a.size() > 2 else 2)
 	_view.sun.directional_shadow_max_distance = 90.0
 	_load()
@@ -141,7 +178,7 @@ func _initialize() -> void:
 	var want: PackedStringArray = (a[1] if a.size() > 1 else "all").split(",")
 	for k: String in _views:
 		for w in want:
-			if w == "all" or k.begins_with(w):
+			if w == "all" or k == w or (k.begins_with(w) and not _views.has(w)):
 				_names.append(k)
 				break
 	_next()
@@ -161,14 +198,18 @@ func _load() -> void:
 			tri += m.surface_get_array_index_len(s) / 3
 		var b := m.get_aabb()
 		print("[kit] %-12s %5d triangles  %5d corners  from %s to %s" % [k, tri, (m.surface_get_arrays(0)[0] as PackedVector3Array).size(), b.position.snappedf(0.01), b.end.snappedf(0.01)])
-	var leaf := _view.material_for("leaf", "foliage", {"albedo_tex": load("res://assets/textures/foliage.png"), "packed": 1.0, "far": 1.0, "wind": 1.0, "through": ArenaView.THEMES.dusk.through, "tint": Color(1.10, 1.06, 1.0)})
+	var leaf := _view.material_for("leaf", "foliage", {"albedo_tex": load("res://assets/textures/foliage.png"), "packed": 1.0, "far": 1.0, "wind": 1.0, "haze": Vector4.ZERO, "through": ArenaView.THEMES.dusk.through, "tint": Color(1.10, 1.06, 1.0)})
 	_mats["leaf"] = leaf
 	_mats["ground"] = _own(GROUND, leaf, "meadow")
 	_mats["soil"] = _own(GROUND, leaf, "soil")
 	_mats["char"] = _own(GROUND, leaf, "char")
-	_mats["stone"] = _own(STONE, leaf, "strata")
-	_mats["clay"] = _own(STONE, leaf, "strata", {"bare": 1.0})
-	_mats["block"] = _own(STONE, leaf, "dressed", {"tile": 2.0})
+	_mats["stone"] = _own(STONE, leaf, "strata", {"calm": 0.35, "ground": 0.25})
+	_mats["tooth"] = _own(STONE, leaf, "strata", {"large": 1.0, "soiled": 0.14, "ground": 0.06, "beds": Vector3(cos(TOOTH_BEDS), sin(TOOTH_BEDS), 0.0)})
+	_mats["clay"] = _own(STONE, leaf, "strata", {"plain": 1.0})
+	_mats["block"] = _own(STONE, leaf, "dressed", {"tile": 2.0, "laid": 0.0, "soiled": 0.001, "mean_color": Vector3(0.52, 0.41, 0.28)})
+	for k: String in ["stone", "tooth", "clay", "block"]:
+		(_mats[k] as ShaderMaterial).set_shader_parameter("face_color", load("res://assets/textures/basalt_color.png"))
+		(_mats[k] as ShaderMaterial).set_shader_parameter("face_detail", load("res://assets/textures/basalt_detail.png"))
 	_mats["grass"] = _own(BLADES, leaf, "")
 
 
@@ -192,7 +233,7 @@ func _put(nm: String, at: Vector3, yaw := 0.0, size := 1.0, mat := "", tip := Ba
 	i.mesh = _meshes.get(nm)
 	if i.mesh == null:
 		return i
-	i.material_override = _mats[mat if mat != "" else ("leaf" if nm.begins_with("tree") else "stone" if not nm.begins_with("tuft") else "grass")]
+	i.material_override = _mats[mat if mat != "" else String({"tree": "leaf", "boulder": "stone", "block": "block", "tooth": "tooth", "tuft": "grass"}[nm.get_slice("_", 0)])]
 	i.transform = Transform3D(tip * Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), at)
 	root.add_child(i)
 	return i
@@ -209,7 +250,7 @@ func _many(nm: String, at: Array[Transform3D], mat := "") -> void:
 		mm.set_instance_transform(i, at[i])
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
-	n.material_override = _mats[mat if mat != "" else ("leaf" if nm.begins_with("tree") else "stone" if not nm.begins_with("tuft") else "grass")]
+	n.material_override = _mats[mat if mat != "" else String({"tree": "leaf", "boulder": "stone", "block": "block", "tooth": "tooth", "tuft": "grass"}[nm.get_slice("_", 0)])]
 	root.add_child(n)
 
 
@@ -334,12 +375,19 @@ func _rocks() -> void:
 			var s := 3.0 + n * 0.22
 			for side in [-1, 0, 1]:
 				_put("tooth_%d_%s" % [(n + side + 3) % 3, "a" if n > 8 else "b"], p + Vector3(side * s * 0.30 + r.randf_range(-0.4, 0.4), -0.08 * s, 60.0 - n * 2.2), r.randf() * TAU, s * (1.0 if side == 0 else r.randf_range(0.6, 0.85)), "", Basis(Vector3(1, 0, 0), -0.42 + r.randf_range(-0.1, 0.1)))
-		_put("tooth_1_a", p + Vector3(0, -2.4, -14), 0.6, 30.0, "", Basis(Vector3(1, 0, 0), -0.12))
+		_put("tooth_2_a", p + Vector3(0, -2.4, -14), 0.6, 30.0, "", Basis(Vector3(1, 0, 0), -0.12))
 		for q in 14:
 			var a := TAU * q / 14.0 + r.randf() * 0.3
 			var s := r.randf_range(7.0, 14.0)
 			var out := Vector3(cos(a), 0, sin(a))
 			_put("tooth_%d_a" % (q % 3), p + Vector3(0, -0.08 * s, -14) + out * r.randf_range(5.0, 8.0), r.randf() * TAU, s, "", Basis(Vector3(out.z, 0, -out.x), 0.35))
+		for i in 3:      # every one of them as large as it gets, near and in its light level
+			_put("tooth_%d_a" % i, p + Vector3(-200 + i * 26.0, -2.4, 0), 0.5 + 1.7 * i, 30.0)
+			_put("tooth_%d_b" % i, p + Vector3(-200 + i * 26.0, -2.4, -400), 0.5 + 1.7 * i, 30.0)
+		_views["giants"] = [p + Vector3(-174, 2.0, 46), p + Vector3(-174, 13.0, 0), 66.0]
+		_views["giants_back"] = [p + Vector3(-174, 2.0, -46), p + Vector3(-174, 13.0, 0), 66.0]
+		_views["giants_b"] = [p + Vector3(-174, 2.0, -354), p + Vector3(-174, 13.0, -400), 66.0]
+		_views["giant_near"] = [p + Vector3(-168, 1.8, 15), p + Vector3(-174, 15.0, 0), 78.0]
 		_views["peak"] = [p + Vector3(13, 1.8, 24), p + Vector3(0, 12.5, -14), 62.0]
 		_views["peak_side"] = [p + Vector3(-48, 3.0, 20), p + Vector3(0, 11, 2), 55.0]
 		_views["peak_foot"] = [p + Vector3(6, 1.7, 0), p + Vector3(0, 9, -14), 75.0]
@@ -374,6 +422,7 @@ func _next() -> void:
 		_cam.fov = v[2]
 		_cam.look_at_from_position(v[0], v[1], Vector3.UP)
 		_cam.current = true
+		(_view.get_node("SkyDome") as Node3D).position = Vector3(_cam.position.x, 0, _cam.position.z)      # the sky goes along: its dome is made for the courts
 
 
 func _process(_dt: float) -> bool:

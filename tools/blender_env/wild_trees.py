@@ -25,10 +25,10 @@ SUN_UP = math.radians(31)      # how high the sun of dusk stands
 # of level a, step: length of a shoot, seg: sides of the stem, spans: how often the bark strip goes round it
 FORMS = [
     dict(form="umbrella", h=12.5, r=0.42, s=5.5, fork=0.585, sheet="pine", bark=0, card=0.98, leaves=1750, step=0.42, seg=24, spans=6, roots=6, plate=1.45, lean=0.050, tint=0.46, seed=71),
-    dict(form="tiers", h=14.5, r=0.50, s=5.2, fork=0.90, sheet="pine", bark=0, card=1.04, leaves=1750, step=0.46, seg=24, spans=6, roots=7, plate=1.70, lean=0.075, tint=0.34, seed=28),
+    dict(form="tiers", h=14.5, r=0.50, s=5.2, fork=0.90, sheet="pine", bark=0, card=1.04, leaves=1750, step=0.46, seg=28, spans=7, roots=7, plate=1.70, lean=0.075, tint=0.34, seed=28),
     dict(form="broad", h=9.5, r=0.40, s=5.0, fork=0.27, sheet="olive", bark=1, card=1.02, leaves=1800, step=0.43, seg=24, spans=6, roots=6, plate=1.50, lean=0.03, tint=0.20, seed=33),
-    dict(form="flame", h=11.0, r=0.30, s=1.15, fork=0.96, sheet="cypress", bark=1, card=0.92, leaves=1900, step=0.55, seg=16, spans=4, roots=5, plate=0.95, lean=0.006, tint=0.45, seed=46),
-    dict(form="young", h=5.0, r=0.18, s=1.75, fork=0.50, sheet="bough", bark=1, card=0.56, leaves=1000, step=0.27, seg=12, spans=2, roots=5, plate=0.62, lean=0.02, tint=0.36, seed=57),
+    dict(form="flame", h=11.0, r=0.30, s=1.15, fork=0.96, sheet="cypress", bark=1, card=0.92, leaves=1900, step=0.55, seg=20, spans=5, roots=5, plate=0.95, lean=0.006, tint=0.45, seed=46),
+    dict(form="young", h=5.0, r=0.18, s=1.75, fork=0.50, sheet="bough", bark=1, card=0.56, leaves=1000, step=0.27, seg=15, spans=3, roots=5, plate=0.62, lean=0.02, tint=0.36, seed=57),
 ]
 
 
@@ -144,9 +144,9 @@ def folded(P, along, high, start):
 
 
 def tube(part, P, R, seg, bark, sway, tone=0.8, high=3.0, start=0.0, cap=False, mark=-1.0):
-    """A limb: one ring a point, smooth. With an even number of sides the bark goes round and back, so that no seam is seen."""
+    """A limb: one ring a point, smooth. The bark goes round once, on thick limbs there and back."""
     P, (R, sway, tone), v = folded(np.asarray(P, float), (R, sway, tone), high, start); n = len(P); R = R * math.pi / (seg * math.sin(math.pi / seg)); a, b = frames(P); x0, y0, x1, y1 = T.bark(bark); t = np.linspace(0, TAU, seg + 1)
-    ring = a[:, None] * np.cos(t)[None, :, None] + b[:, None] * np.sin(t)[None, :, None]; u = np.linspace(0, 1, seg + 1); u = 1 - np.abs(2 * u - 1) if seg % 2 == 0 and seg > 3 else u
+    ring = a[:, None] * np.cos(t)[None, :, None] + b[:, None] * np.sin(t)[None, :, None]; u = np.linspace(0, 1, seg + 1); u = 1 - np.abs(2 * u - 1) if seg % 2 == 0 and R.mean() > 0.09 else u
     V = (P[:, None] + ring * R[:, None, None]).reshape(-1, 3); uv = np.stack([np.tile(x0 + (x1 - x0) * u, n), np.repeat(y0 + (y1 - y0) * v, seg + 1)], -1); w = seg + 1
     F = [f for i in range(n - 1) for k in range(seg) for f in ((i * w + k, i * w + k + w + 1, i * w + k + 1), (i * w + k, i * w + k + w, i * w + k + w + 1))]
     F = outward(V, ring.reshape(-1, 3), np.array(F)); ex = np.stack([np.repeat(sway, w), np.full(n * w, mark)], -1); part.add(V, ring.reshape(-1, 3), uv, F, np.repeat(tone, w), ex)
@@ -172,30 +172,41 @@ class Stem:
         self.C = C; self.L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; self.R, self.r1, self.top = R, r1, top
         a = TAU * (np.arange(roots) + r.uniform(-0.28, 0.28, roots)) / roots; self.az, self.w = a, r.uniform(0.26, 0.40, roots) * 6 / roots; self.big = r.uniform(0.70, 1.20, roots); self.ph = r.uniform(0, TAU, (4, 2)); self.A, self.B = frames(C)
 
-    def lobe(self, t):
-        d = (np.asarray(t)[..., None] - self.az + math.pi) % TAU - math.pi; return np.minimum((np.exp(-(d / self.w) ** 2) * self.big).sum(-1), 1.25)
+    def lobe(self, t, narrow=1.0):
+        d = (np.asarray(t)[..., None] - self.az + math.pi) % TAU - math.pi; return np.minimum((np.exp(-(d / (self.w * narrow)) ** 2) * self.big).sum(-1), 1.25)
 
-    def at(self, t, y):
-        """(point, radius, how deep in a hollow between two roots) at angle t and way y; y below 0 goes straight down."""
+    def at(self, t, y, toes=1.0):
+        """(point, radius, how deep in a hollow between two roots) at angle t and way y; y below 0 goes straight down. The ridges run out into toes along the ground."""
         t, y = np.broadcast_arrays(np.asarray(t, float), np.asarray(y, float)); q = np.clip(y, 0, self.L[-1]); g = lambda a: np.stack([np.interp(q, self.L, a[:, i]) for i in range(3)], -1)
-        c, a, b = g(self.C), g(self.A), g(self.B); R = np.interp(q, self.L, self.R); f = np.exp(-np.maximum(y - 0.06, 0) / (0.60 * self.r1)); lo = self.lobe(t + 0.10 * np.sin(y * 1.9))
+        c, a, b = g(self.C), g(self.A), g(self.B); R = np.interp(q, self.L, self.R); low = np.maximum(y - 0.06, 0); f = np.exp(-low / (0.60 * self.r1)); turn = t + 0.10 * np.sin(y * 1.9); lo = self.lobe(turn); toe = self.lobe(turn, 0.55) * np.exp(-low / (0.10 + 0.14 * self.r1)) * toes
         wave = sum(np.sin(k * t + p[0] + 1.3 * k * 0.3 * np.sin(y * s + p[1])) * m for (k, s, m), p in zip(((2, 0.9, 0.030), (3, 1.4, 0.026), (5, 2.0, 0.020), (9, 3.1, 0.011)), self.ph)) * np.clip((self.L[-1] - y) / 1.5, 0, 1)
-        R = R * (1 + f * (0.12 + 0.56 * lo) + 0.12 * (lo - 0.45) * np.exp(-np.maximum(y, 0) / 1.6) + wave); p = c + (a * np.cos(t)[..., None] + b * np.sin(t)[..., None]) * R[..., None]; p[..., 1] += np.minimum(y, 0)
+        R = R * (1 + f * (0.12 + 0.50 * lo) + 1.25 * toe + 0.12 * (lo - 0.45) * np.exp(-np.maximum(y, 0) / 1.6) + wave); d = a * np.cos(t)[..., None] + b * np.sin(t)[..., None]; k = np.clip(y / 0.9, 0, 1)[..., None]; d = unit(d * [1, 0, 1] * (1 - k) + d * k)      # the foot lies level, however the stem leans
+        p = c + d * R[..., None]; p[..., 1] += np.minimum(y, 0)
         return p, R, np.clip((0.9 - lo) * (f + 0.18 * np.exp(-np.maximum(y, 0) / 1.5)) - 4 * wave, 0, 1)
 
-    def mesh(self, part, seg, rings, bark, spans, sway, high=2.3, tone=0.84):
-        y = np.array(rings, float); cut = [c * high for c in range(1, int(self.L[-1] / high) + 1)]
-        for c in cut:      # a ring where the strip turns back
-            k = int(np.abs(y - c).argmin())
-            if abs(y[k] - c) < 0.3 and 0 < k < len(y) - 1:
-                y[k] = c
-            else:
-                y = np.sort(np.r_[y, c])
-        t = np.linspace(0, TAU, seg + 1); Y, A = np.meshgrid(y, t, indexing="ij"); p, R, dent = self.at(A, Y); e = 1e-3; pa, pb = self.at(A + e, Y)[0], self.at(A - e, Y)[0]; qa, qb = self.at(A, Y + e)[0], self.at(A, Y - e)[0]
-        N = unit(np.cross(qa - qb, pa - pb)); N = N * np.sign((N * (pa - 2 * p + pb)).sum(-1, keepdims=True) + 1e-12) * -1; out = p - np.stack([np.interp(np.clip(Y, 0, self.L[-1]), self.L, self.C[:, i]) for i in range(3)], -1); N = np.where(((N * out).sum(-1, keepdims=True)) < 0, -N, N)
-        x0, y0, x1, y1 = T.bark(bark); u = np.abs(((np.linspace(0, spans, seg + 1) + 1) % 2) - 1); v = np.abs(((np.maximum(y, -0.9) / (high) + 1) % 2) - 1)
-        w = seg + 1; n = len(y); F = [f for i in range(n - 1) for k in range(seg) for f in ((i * w + k, i * w + k + w + 1, i * w + k + 1), (i * w + k, i * w + k + w, i * w + k + w + 1))]; V, N = p.reshape(-1, 3), N.reshape(-1, 3)
-        part.add(V, N, np.stack([np.tile(x0 + (x1 - x0) * u, n), np.repeat(y0 + (y1 - y0) * v, w)], -1), outward(V, N, F), np.clip(tone + 0.10 - 0.42 * dent.ravel(), 0.3, 1), np.stack([np.repeat(np.interp(y, self.L, sway), w), np.full(n * w, -1.0)], -1)); return dent.ravel()
+    def way(self, a):
+        """Where angle a points, level."""
+        return unit((self.A[0] * math.cos(a) + self.B[0] * math.sin(a)) * [1, 0, 1])
+
+    def ridge(self, a, x):
+        """Height of the ridge of a root (angle a) where it is x from the middle of the stem."""
+        y = np.linspace(0.0, 1.2, 60); far = np.linalg.norm((self.at(a, y)[0] - self.C[0]) * [1, 0, 1], axis=1); return np.interp(x, far[::-1], y[::-1])
+
+    def mesh(self, part, seg, rings, bark, spans, sway, high=2.3, tone=0.84, start=0.75, toes=1.0):
+        """The strip of bark goes `spans` times round the stem and once up every `high` metres (the first time from `start` below the foot), always on over its own end:
+        seams in the net, none to be seen. With `seg` a multiple of the roots a column of the net runs along the ridge of each."""
+        y = np.array(rings, float); cuts = [k * high - start for k in range(1, 99) if y[0] + 0.3 < k * high - start < self.L[-1] - 0.2]
+        for c in cuts:
+            k = int(np.abs(y - c).argmin()); y[k] = c if abs(y[k] - c) < 0.3 and 0 < k < len(y) - 1 else y[k]; y = y if c in y else np.sort(np.r_[y, c])
+        per, m = seg // spans, len(self.az); col = np.array([(i * per + k, k / per) for i in range(spans) for k in range(per + 1)], float); u = col[:, 1]; t = np.interp(col[:, 0], np.arange(m + 1) * seg / m, np.r_[self.az, self.az[0] + TAU]) if seg % m == 0 else TAU * col[:, 0] / seg
+        Y, A = np.meshgrid(y, t, indexing="ij"); at = lambda a, b: self.at(a, b, toes)[0]; p, R, dent = self.at(A, Y, toes); e = 1e-3; pa, pb, qa, qb = at(A + e, Y), at(A - e, Y), at(A, Y + e), at(A, Y - e)
+        N = unit(np.cross(qa - qb, pa - pb)); out = p - np.stack([np.interp(np.clip(Y, 0, self.L[-1]), self.L, self.C[:, i]) for i in range(3)], -1); out[..., 1] += 1e-3; N = np.where(((N * out).sum(-1, keepdims=True)) < 0, -N, N)
+        ref = int(np.searchsorted(y, 1.1)) if y[-1] > 1.1 else len(y) - 1; way = np.cumsum(np.linalg.norm(np.diff(p[:ref + 1], axis=0), axis=-1)[::-1], axis=0)[::-1]; up = Y.copy(); up[:ref] = y[ref] - way      # along the toes the bark goes with the surface, not with the height
+        q = self.ph; spots = 0.07 * np.sin(2 * A + 1.7 * Y + q[0, 0]) * np.sin(1.1 * Y + q[1, 1]) + 0.05 * np.sin(3 * A - 2.9 * Y + q[2, 0]) - 0.14 * np.exp(-np.maximum(Y - 0.1, 0) / 0.25)      # no trunk is of one tone; the foot is damp
+        x0, y0, x1, y1 = T.bark(bark); w = len(t); k = np.nonzero(np.arange(w) % (per + 1) < per)[0]; light = np.clip(tone + 0.10 - 0.42 * dent + spots, 0.3, 1); ends = [0] + [int(np.argmin(np.abs(y - c))) for c in cuts] + [len(y) - 1]
+        for i, (a, b) in enumerate(zip(ends[:-1], ends[1:])):
+            n = b - a + 1; V, M = p[a:b + 1].reshape(-1, 3), N[a:b + 1].reshape(-1, 3); v = np.clip((up[a:b + 1] + start) / high - i, 0, 1); F = np.concatenate([np.stack([j * w + k, j * w + k + w + 1, j * w + k + 1, j * w + k, j * w + k + w, j * w + k + w + 1], -1).reshape(-1, 3) for j in range(n - 1)])
+            part.add(V, M, np.stack([np.tile(x0 + (x1 - x0) * u, n), y0 + (y1 - y0) * v.ravel()], -1), outward(V, M, F), light[a:b + 1].ravel(), np.stack([np.repeat(np.interp(y[a:b + 1], self.L, sway), w), np.full(n * w, -1.0)], -1))
 
 
 # ---------------------------------------------------------------- leaf masses
@@ -411,17 +422,17 @@ def plate(part, r, F, rim, below, above, hair):
 
 
 def roots(part, r, F, stem, seg, n, many=None):
-    """Roots that leave the flare, run along under the grass, dive and end where they have torn."""
+    """The roots beyond the toes of the stem: they come out of the ridge, run on along the ground, dive and end where they have torn."""
     r1, Rp = F["r"], F["plate"]
     for j, a in enumerate(stem.az[:many]):
-        big = stem.big[j]; g = np.array([math.cos(a), 0, math.sin(a)]); side = np.cross(g, UP); f0 = float(np.linalg.norm((stem.at(a, 0.16)[0] - stem.C[0]) * [1, 0, 1])); end = max(Rp * r.uniform(0.95, 1.35), 2.6 * f0); b = r.normal(0, 0.24)
-        x = np.array([0.36 * f0, 0.86 * f0, 1.32 * f0, 1.95 * f0, 0.45 * 2.0 * f0 + 0.55 * end, end]); R = r1 * big * np.array([0.30, 0.27, 0.22, 0.17, 0.125, 0.08]); top = np.array([0.10 + 0.72 * r1, 0.10 + 0.42 * r1, 0.10 + 0.14 * r1, 0.055, -0.15 * Rp, -r.uniform(0.26, 0.46) * Rp]); k = [0, 1, 2, 3, 4, 5] if n > 4 else [0, 2, 5]
-        P = g * x[:, None] + UP * (top - R)[:, None] + side * (b * (x / end) ** 2 * end)[:, None]; tube(part, P[k] + stem.C[0] * [1, 0, 1], np.maximum(R[k], 0.013), seg, F["bark"], np.zeros(len(k)), np.array([0.84, 0.82, 0.74, 0.62, 0.52, 0.52])[k], 2.3, r.uniform(0, 0.4), cap=True)
+        big = stem.big[j]; g = stem.way(a); side = np.cross(g, UP); tip = float(np.linalg.norm((stem.at(a, 0.10)[0] - stem.C[0]) * [1, 0, 1])); end = max(Rp * r.uniform(0.95, 1.35), 1.7 * tip); b = r.normal(0, 0.24)
+        x = np.array([0.66 * tip, 0.88 * tip, 1.10 * tip, 1.10 * tip + 0.3 * (end - 1.10 * tip), 0.4 * tip + 0.6 * end, end]); R = r1 * big * np.array([0.12, 0.13, 0.125, 0.115, 0.10, 0.07]); top = np.r_[stem.ridge(a, x[:2]) - [0.03, 0.005], 0.128, 0.105, -0.15 * Rp, -r.uniform(0.26, 0.46) * Rp]; k = [0, 1, 2, 3, 4, 5] if n > 4 else [0, 2, 5]
+        P = g * x[:, None] + UP * (top - R)[:, None] + side * (b * np.clip((x - tip) / (end - tip), 0, 1) ** 2 * end)[:, None]; tube(part, P[k] + stem.C[0] * [1, 0, 1], np.maximum(R[k], 0.013), seg, F["bark"], np.zeros(len(k)), np.array([0.72, 0.72, 0.70, 0.62, 0.52, 0.52])[k], 2.3, r.uniform(0, 0.4), cap=True)
 
 
 def wood_mesh(part, r, F, w, R, kids, stem, level):
     """Everything of wood above the stem, in level a or b."""
-    P, par = np.array(w.P), np.array(w.par); far = np.array(w.way) / (F["h"] + F["s"]); n = F["n"]; dead = F.get("dead", set())
+    P, par = np.array(w.P), np.array(w.par); far = np.array(w.way) / (F["h"] + F["s"]); n = F["n"]; dead = F.get("dead", set()); later = []
     for run in chains(par, np.where(w.stem, 9 + R, R)):
         if run[0] == 0 and len(run) > 1 and w.stem[run[1]]:
             run = run[n - 1:]      # the stem is drawn for itself; what goes on from its end is a limb that begins inside it
@@ -440,11 +451,14 @@ def wood_mesh(part, r, F, w, R, kids, stem, level):
             keep = int((rr > 0.030).sum())
             if keep < 2:
                 continue
-            q, rr, fr = q[:keep], rr[:keep], fr[:keep]; k = sorted(set(sparse(q, rr, 0.10)) | ({1, 2} if run[0] == n - 1 else set())); q, rr, fr = q[k], rr[k], fr[k]; sw = 0.06 + 0.42 * fr
-            if big > 0.045:
-                tube(part, q, rr, 6 if big > 0.20 else 4 if big > 0.11 else 3, F["bark"], sw, 0.78, 3.0, 0.0)
-            else:
-                strip(part, q, np.maximum(rr, 0.035), F["bark"], sw, r)
+            q, rr, fr = q[:keep], rr[:keep], fr[:keep]; k = sorted(set(sparse(q, rr, 0.10 if big > 0.11 else 0.17)) | ({1, 2} if run[0] == n - 1 else set())); later.append((big * len(run) ** 0.5, big, q[k], rr[k], 0.06 + 0.42 * fr[k]))
+    for _, big, q, rr, sw in sorted(later, key=lambda a: -a[0]):      # the strongest first, as long as enough is left for the leaves
+        if count(part) > 0.52 * LIMIT["b"]:
+            break
+        if big > 0.045:
+            tube(part, q, rr, 6 if big > 0.20 else 4 if big > 0.11 else 3, F["bark"], sw, 0.78, 3.0, 0.0)
+        else:
+            strip(part, q, np.maximum(rr, 0.035), F["bark"], sw, r)
 
 
 def far_limbs(part, F, w, R, many):
@@ -474,7 +488,7 @@ def tree(i):
     full, k = (own[n], n) if F["form"] not in ("tiers", "flame") else (own[0] * (0.9 if F["form"] == "tiers" else 0.5), 0); R = np.maximum(0.007, 0.010 + (R - 0.010) * (full - 0.010) / (R[k] - 0.010)); R[:n + 1] = own; par = np.array(w.par)      # limbs begin as thick as the end of the stem, or half as thick as it is there
     for j in range(n + 1, len(R)):
         R[j] = min(R[j], R[par[j]] * (0.55 if par[j] <= n and F["form"] in ("tiers", "flame") else 1.0))
-    st = Stem(r, C, prof, F["r"], F["roots"], L[-1]); low = np.array([-0.45, -0.10, 0.06, 0.16, 0.27, 0.41, 0.60, 0.86, 1.20]) * (0.55 + 0.45 * F["r"] / 0.42)
+    st = Stem(r, C, prof, F["r"], F["roots"], L[-1]); low = np.array([-0.45, -0.10, 0.05, 0.10, 0.155, 0.225, 0.33, 0.50, 0.78, 1.20]); low[2:] = 0.05 + (low[2:] - 0.05) * (0.55 + 0.45 * F["r"] / 0.42)
     gap = {"umbrella": 0.72, "tiers": 0.80, "broad": 0.42, "flame": 1.6, "young": 0.36}[F["form"]]; ys = np.r_[low, np.linspace(low[-1], L[-1], int(round((L[-1] - low[-1]) / gap)) + 1)[1:]]; sway = 0.35 * L / (F["h"] + F["s"])
     out, info = {}, {}; seg = [(P[par_], P[j], R[j]) for j, par_ in enumerate(w.par) if par_ >= 0]; wood = tuple(np.array(a) for a in zip(*seg))
     cards, mid = leaves(r, F, w, R, kids, lobes, F["leaves"]); target = None; thick = 0.8; probe = np.array([q["p"] + unit(q["d"]) * q["z"] * 0.6 for q in cards[::5]]); pn = unit(probe - mid + 0.5 * UP)
@@ -485,9 +499,9 @@ def tree(i):
         if level == "a":
             st.mesh(part, F["seg"], ys, F["bark"], F["spans"], sway); roots(part, rl, F, st, 5 if F["h"] > 6 else 4, 6); plate(part, rl, F, 24, 104, 14, 34) if F["h"] > 6 else plate(part, rl, F, 14, 34, 8, 12)
         elif level == "b":
-            st.mesh(part, 8, np.r_[low[[0, 2, 4, 7]], np.arange(2.3, L[-1] - 0.8, 2.3), L[-1]], F["bark"], 4, sway); roots(part, rl, F, st, 3, 3, 4); plate(part, rl, F, 9, 9, 3, 5)
+            st.mesh(part, 8, np.r_[low[[0, 3, 6, 8]], np.arange(2.3, L[-1] - 0.8, 2.3), L[-1]], F["bark"], 4, sway, toes=0.5); roots(part, rl, F, st, 3, 3, 4); plate(part, rl, F, 9, 9, 3, 5)
         else:
-            st.mesh(part, 3, np.r_[-0.3, L[-1] * np.array([0.33, 0.66, 1.0])], F["bark"], 3, sway, L[-1] * 0.331) if F["form"] not in ("flame", "young") else st.mesh(part, 3, np.array([-0.3, L[-1] * 0.8]), F["bark"], 3, sway, L[-1]); plate(part, rl, F, 4, 0, 0, 0)
+            st.mesh(part, 3, np.r_[-0.3, L[-1] * np.array([0.33, 0.66, 1.0])], F["bark"], 3, sway, L[-1] * 0.331, start=0.0, toes=0.0) if F["form"] not in ("flame", "young") else st.mesh(part, 3, np.array([-0.3, L[-1] * 0.8]), F["bark"], 3, sway, L[-1], start=0.0, toes=0.0); plate(part, rl, F, 4, 0, 0, 0)
         na = count(part); wood_mesh(part, rl, F, w, R, kids, st, level) if level != "c" else far_limbs(part, F, w, R, {"umbrella": 4, "tiers": 3, "broad": 5, "young": 2, "flame": 0}[F["form"]]); nb = count(part); cards_ = cards; info[level + "_wood"] = (na, nb - na)
         if level != "a":
             many = (LIMIT[level] - nb) // 2; size = 1.9

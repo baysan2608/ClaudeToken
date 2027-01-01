@@ -14,7 +14,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "textures")]
 import bpy
 import numpy as np
 from scipy import ndimage as ndi
-from texlib import ROOT, lerp, save, smooth, spectral, srgb, to_lin, to_srgb
+from texlib import ROOT, lerp, rng, save, smooth, spectral, srgb, to_lin, to_srgb
 import twigs as T
 
 QUICK = "--quick" in sys.argv
@@ -303,21 +303,40 @@ def render(V, F, C, L):
     return out
 
 
+def plates(s, wide, long, warp, lie=2.4, even=6):
+    """Bark in plates of about `wide` x `long` metres on a strip of 0.5 x 4 m that repeats both ways: how far each texel is from the nearest seam (m; seams across the stem are
+    `lie` times as narrow), and a number for its plate. `even`: how alike they are in size."""
+    w, h = 256, 1024; r = rng(s); n = round(0.5 / wide * 4.0 / long); p = np.stack([r.random(n), r.random(n)], -1); q = np.array([0.5 / wide, 4.0 / long])
+    for _ in range(even):      # the seeds push each other away until the plates are of similar size
+        d = ((p[:, None] - p[None] + 0.5) % 1 - 0.5) * q; l = np.sqrt((d ** 2).sum(-1)) + 1e-9; p = (p + ((d / l[..., None]) * (np.clip(1.15 - l, 0, None) * 0.12)[..., None]).sum(1) / q) % 1
+    a = [spectral(1024, s + 2 + 2 * k, 1.9, 3, 70, aniso=(0.25, 1.0))[:, ::4] - 0.5 for k in range(2)]; x, y = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h); x, y = x + a[0] * warp * 10, y + a[1] * warp * 4
+    best, own = np.full((h, w), 9e9), np.zeros((h, w), int)
+    for k in range(n):
+        dx, dy = (x - p[k, 0] + 0.5) % 1 - 0.5, (y - p[k, 1] + 0.5) % 1 - 0.5; d = (dx * q[0]) ** 2 + (dy * q[1]) ** 2; m = d < best; best[m], own[m] = d[m], k
+    seam = (own != np.roll(own, 1, 0)) | (own != np.roll(own, 1, 1)); d = ndi.distance_transform_edt(~np.tile(seam, (3, 3)), sampling=(4.0 / h * lie, 0.5 / w))[h:2 * h, w:2 * w]
+    return d, r.random(n)[own]
+
+
+MEAN = np.array([[0.2498, 0.1819], [0.2539, 0.2179]])      # red and green of the barks (linear): the trees of the courts were lit for these
+
+
 def barks():
-    """Two barks, 64 x 512 texels: 0.5 m round by 4 m along. The two ends of the strip and its sides are laid on in mirror image."""
-    n = 1024
-    out = []
+    """Two barks, 64 x 512 texels: 0.5 m round by 4 m along, each runs on over its sides and its ends. Plates with furrows between them, thin scales on the plates."""
+    both = []; cut = lambda a: a[:, ::4]
     for i in range(2):
         s = 9100 + 40 * i
-        a = np.abs(spectral(n, s, 1.8, 6, 90, aniso=(1.0, 2.6 if i == 0 else 5.0)) - 0.5) * 2
-        crack = smooth(0.16, 0.02, a)
-        fine = spectral(n, s + 3, 1.2, 40, 400, aniso=(1.0, 3.0)); broad = spectral(n, s + 6, 2.0, 1, 12)
-        c = to_lin(srgb("8E7A68" if i == 0 else "8E8474")) * (0.70 + 0.35 * fine + 0.35 * broad)[..., None]
-        c = lerp(c, to_lin(srgb("A59480" if i == 0 else "A9A292")) * (0.8 + 0.4 * fine)[..., None], smooth(0.35, 0.75, a)[..., None] * 0.7)
-        c = lerp(c, to_lin(srgb("463A31" if i == 0 else "4C443A")), (crack * 0.85)[..., None])
-        c = c[:n, :n // 4]
-        out.append(c.reshape(512, 2, 64, 4, 3).mean((1, 3)))
-    return np.concatenate(out)
+        fibre = cut(spectral(1024, s + 3, 1.1, 20, 420, aniso=(0.25, 1.6))); broad = cut(spectral(1024, s + 6, 2.0, 1, 10, aniso=(0.25, 1.0))); rough = cut(spectral(1024, s + 9, 0.8, 30, 500, aniso=(0.25, 0.7)))
+        if i == 0:      # pine: broad plates of thin scales, furrows between them
+            d, n = plates(s, 0.098, 0.86, 0.015, 4.0, 2); e, m = plates(s + 20, 0.055, 0.13, 0.012, 2.4, 2); deep = 0.35 + 1.1 * np.clip(0.5 * broad + 0.5 * rough, 0, 1); out = smooth(-0.004, 0.015, d + 0.009 * (fibre - 0.5)); flake = smooth(0.0, 0.0055, e)
+            h = out * (0.66 + 0.24 * m + 0.10 * flake); c = lerp(to_lin(srgb("5C4A3E")), to_lin(srgb("8A6E5C")), np.clip(smooth(0.0, 0.6, out) + 0.5 * (1 - deep), 0, 1)[..., None]); c = lerp(c, to_lin(srgb("9A8878")) * (0.80 + 0.30 * m + 0.10 * n)[..., None], (smooth(0.30, 1.0, out) * (0.35 + 0.50 * smooth(0.25, 0.75, 0.35 * n + 0.65 * broad)))[..., None])
+            c = c * (1 - 0.26 * (1 - flake) * out)[..., None]
+        else:      # old olive or oak: long ridges that part and meet again, broken across
+            d, n = plates(s, 0.062, 0.62, 0.012, 3.5); e, m = plates(s + 20, 0.060, 0.090, 0.008); out = smooth(-0.003, 0.010, d + 0.006 * (fibre - 0.5)); flake = smooth(0.0, 0.0035, e)
+            h = out * (0.82 + 0.10 * m + 0.08 * flake); c = lerp(to_lin(srgb("5A5146")), to_lin(srgb("978C7C")) * (0.82 + 0.20 * n + 0.14 * m)[..., None], smooth(0.05, 0.95, out)[..., None]); c = c * (1 - 0.16 * (1 - flake) * out)[..., None]
+        up = ndi.gaussian_filter(h, (1.2, 1.0), mode="wrap"); side = np.clip((np.roll(up, -2, 0) - np.roll(up, 2, 0)) * 0.5, -0.2, 0.2)      # light from above on the upper rims
+        c = c * ((0.76 + 0.48 * fibre) * (0.88 + 0.24 * rough) * (0.84 + 0.32 * broad) * (1 + side))[..., None]
+        c = c.reshape(512, 2, 64, 4, 3).mean((1, 3)); c[..., :2] *= MEAN[i] / c[..., :2].mean((0, 1)); both.append(c)
+    return np.concatenate(both)
 
 
 def lay_soil(sheet):
