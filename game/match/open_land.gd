@@ -60,6 +60,8 @@ func _init(w: CombatWorld, player: ActorState, book: Progression) -> void:
 		if a.is_dummy:
 			_figures.append(a)
 			_rest.append(0.0)
+		elif a != player:
+			a.calm = true
 
 
 ## One simulation tick. `watched`: a great form is on the screen, the words wait.
@@ -73,6 +75,7 @@ func _rival(events: Array[Dictionary]) -> void:
 	if mind == null:
 		return
 	var it := mind.me
+	it.calm = mind.asleep
 	if mind.asleep:
 		for e in events:
 			var mine: bool = e.type == "great" and e.get("phase", "") == "loose" and int(e.actor) == _player.id \

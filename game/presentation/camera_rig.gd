@@ -137,6 +137,7 @@ var arena: ArenaMap:
 			film = FilmCam.new(self) if v != null and v.open else null
 			if cam != null:
 				cam.far = 120.0 if film == null else film.far
+var _kept := Vector2.INF     # yaw and pitch from before a staged shot in the open land
 var film: FilmCam = null      # the open land has a lens of its own: it follows, and films the great forms
 var yaw := PI                 # camera looks along (sin(yaw), 0, cos(yaw))
 var pitch := 0.21              # radians above horizontal
@@ -707,10 +708,14 @@ func _start_shot(nm: String, secs: float) -> void:
 func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Variant) -> void:
 	dt = clampf(dt, 0.0, 0.5)
 	if film != null and _shot == "":
+		if _kept != Vector2.INF:
+			_kept = Vector2.INF
+			film.snap(player_pos)
 		film.update(dt, player_pos, target_pos)
 		_spring_back(dt)
 		_put(film.pose, film.fov)
 		return
+	var was := Vector2(yaw, pitch)
 	var n := maxi(1, ceili(dt / MAX_SLICE - 0.01))
 	var from := _last_player if _last_player.x != INF else player_pos
 	if n > 1 and from.distance_to(player_pos) > 20.0 * dt:
@@ -724,6 +729,11 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 		if n > 1 and target_pos != null and foe_from.x != INF:
 			foe = foe_from.lerp(target_pos, float(i + 1) / n)
 		_slice(dt / n, from.lerp(player_pos, float(i + 1) / n), foe, threat_pos)
+	if film != null:            # a staged shot in the open land: the view comes back as it was left
+		if _kept == Vector2.INF:
+			_kept = was
+		yaw = _kept.x
+		pitch = _kept.y
 	punch(dt, false, player_pos, target_pos)
 	_apply()
 	if cam != null and cam.is_inside_tree():

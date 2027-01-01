@@ -75,6 +75,7 @@ func set_quality(q: int) -> void:
 
 
 func clear() -> void:
+	_view.puffs.flooded_by(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 	for s: Show in _shows.values():
 		_drop(s)
 	_shows.clear()
@@ -290,10 +291,11 @@ func _tooth(t: WildThing, eye: Vector3) -> void:
 	WorldForce.shake(t.pos, clampf(big, 0.3, 1.0))
 	if _view.puffs.room() > 0.15 and (t.h > 2.4 or d < 25.0):
 		var n := 1 + int(big * 2.0)
+		var thick := 0.62 * clampf(d / 36.0, 0.30, 1.0)       # close to the lens one wants to see the stone, not its dust
 		for i in n:
 			var out := Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1))
 			_view.puffs.puff(t.pos + out * t.r * 0.9 + Vector3.UP * 0.4, out * 3.0 + Vector3(0, 2.5 + t.h * 0.30 * _rng.randf(), 0), 0.5 + 0.9 * big, 1.9 + 3.2 * big, 1.6 + 1.3 * big,
-				WildPuffs.DUST.lerp(WildPuffs.EARTH, _rng.randf() * 0.8), 0.62, 1.3, -0.5)
+				WildPuffs.DUST.lerp(WildPuffs.EARTH, _rng.randf() * 0.8), thick, 1.3, -0.5)
 	_view.bits.burst(t.pos + Vector3.UP * 0.3, t.turn.y * (5.0 + 5.0 * minf(big, 1.6)), 3 + int(7.0 * minf(big, 1.5)), 0.55, t.r, Vector2(0.10, 0.30 + 0.45 * big), WildBits.CLOD if _rng.randf() < 0.6 else WildBits.STONE)
 
 
@@ -351,9 +353,9 @@ func _great(e: Dictionary) -> void:
 			elif s.great.element == Sim.Element.AIR:
 				WorldForce.push(s.great.pos, 1.3, 0.0, s.great.size * 1.6)
 			elif s.great.element == Sim.Element.WATER:
-				for i in 8:
+				for i in 10:
 					var p := s.great.column(_rng.randi() % s.great.data.cols.size())
-					_view.puffs.puff(p + Vector3.UP, s.great.dir * 9.0 + Vector3(0, 4, 0), 1.2, 4.5, 1.6, WildPuffs.SPRAY, 0.5, 1.2, -3.0)
+					_view.bits.burst(p + Vector3.UP * s.great.height * Great.SWELL, s.great.dir * 12.0 + Vector3(0, 6, 0), 5, 0.35, 1.5, Vector2(0.06, 0.24), WildBits.WATER, 0.0, true)
 		"hit":
 			if e.element == Sim.Element.EARTH:
 				_peak(e.great)
@@ -372,7 +374,7 @@ func _stamp(g: Great) -> void:
 	for i in 14:
 		var a := TAU * i / 14.0
 		var out := Vector3(cos(a), 0.10, sin(a))
-		_view.puffs.puff(g.from + out * 1.5 + Vector3.UP * 0.2, out * _rng.randf_range(9.0, 15.0), 0.6, _rng.randf_range(2.0, 3.2), _rng.randf_range(1.2, 2.0), WildPuffs.DUST, 0.45, 2.6, 0.1)
+		_view.puffs.puff(g.from + out * 1.5 + Vector3.UP * 0.2, out * _rng.randf_range(9.0, 15.0), 0.6, _rng.randf_range(1.8, 2.8), _rng.randf_range(0.8, 1.4), WildPuffs.DUST, 0.34, 2.6, 0.1)
 	_view.bits.burst(g.from + g.dir * 1.5, Vector3.UP * 7.0 + g.dir * 3.0, 20, 0.7, 2.0, Vector2(0.08, 0.35), WildBits.CLOD)
 
 
@@ -472,6 +474,8 @@ func look(eye: Vector3, dt: float) -> void:
 			if s.fade <= 0.0:
 				_drop(s)
 				_shows.erase(id)
+				if g.element == Sim.Element.WATER:
+					_view.puffs.flooded_by(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 				continue
 		match g.element:
 			Sim.Element.EARTH:
@@ -543,6 +547,8 @@ func _wave(s: Show, late: float) -> void:
 	var n := cols.size()
 	cols.resize(40)
 	var way: float = float(g.data.way) + float(g.data.speed) * late
+	var back := clampf((way + 3.6) / (3.0 * maxf(high, 0.5)), 0.05, 1.0)      # it has not got a back yet where it began
+	_view.puffs.flooded_by(g.pos + shift, g.dir, Vector3(g.size, high, 3.0 * high * back))
 	for q in s.mats:
 		q.set_shader_parameter("cols", cols)
 		q.set_shader_parameter("col_n", n)
@@ -551,7 +557,7 @@ func _wave(s: Show, late: float) -> void:
 		q.set_shader_parameter("curl", smoothstep(0.35, 1.2, g.t) * (1.0 - 0.4 * smoothstep(g.life * 0.7, g.life, g.t)))
 		q.set_shader_parameter("run", way)
 		q.set_shader_parameter("most", high)
-		q.set_shader_parameter("back", clampf((way + 2.5) / (3.0 * maxf(high, 0.5)), 0.05, 1.0))      # it has not got a back yet where it began
+		q.set_shader_parameter("back", back)
 	m.set_shader_parameter("mud", clampf(way / 60.0, 0.0, 0.75) * (0.3 if g.data.lake else 1.0))
 	if s.next > 0.0 or high < 0.8:
 		return
@@ -711,7 +717,7 @@ func _gathering(dt: float, _late: float) -> void:
 			way = way.normalized() if way.length() > 0.5 else who.forward()
 			var side := Vector3(-way.z, 0, way.x)
 			var half := lerpf(Great.WAVE_HALF.x, Great.WAVE_HALF.y, power)
-			var high := lerpf(Great.WAVE_HIGH.x, Great.WAVE_HIGH.y, power) * 0.34 * _grow
+			var high := lerpf(Great.WAVE_HIGH.x, Great.WAVE_HIGH.y, power) * Great.SWELL * _grow
 			var n := int(half / Great.COL)
 			var cols := PackedVector4Array()
 			for i in n * 2 + 1:

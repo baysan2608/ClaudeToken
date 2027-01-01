@@ -14,6 +14,8 @@ uniform vec3 sun_color = vec3(3.0, 2.2, 1.5);
 uniform vec3 wind = vec3(1.5, 0.0, -0.6);
 uniform vec4 fire = vec4(0.0);           // xyz, how far it shines
 uniform vec3 fire_color = vec3(0.0);
+uniform vec4 wave = vec4(0.0);           // where the crest of a great wave is just now (xz), and the way it goes (zw)
+uniform vec3 wave_size = vec3(1.0, 0.0, 1.0);      // half its width, its height (0: there is none), how long its back is
 
 varying vec2 v_uv;
 varying mediump vec4 v_col;
@@ -21,6 +23,16 @@ varying mediump vec3 v_light;
 varying mediump vec4 v_air;
 varying mediump vec4 v_k;                // erosion, heat, seed, height over the ground in sizes of it
 varying mediump vec3 v_glow;
+
+// How high the water of that wave stands over the ground here, from its crest back, and how much of the spray is still in the air there.
+vec2 wave_over(vec2 p) {
+	vec2 to = p - wave.xy;
+	float x = dot(to, vec2(-wave.w, wave.z)) / wave_size.x;
+	float z = dot(to, wave.zw) + x * x * 0.16 * wave_size.x;
+	float here = step(abs(x), 1.0) * step(z, wave_size.y * 0.3) * step(-wave_size.z, z);
+	return vec2(wave_size.y * (1.0 - 0.75 * abs(x * x * x)) * pow(clamp(1.0 + z / wave_size.z, 0.0, 1.0), 1.75) * here,
+		1.0 - here * smoothstep(0.10, 0.65, -z / max(wave_size.y, 0.1)));
+}
 
 void vertex() {
 	float age = now - INSTANCE_CUSTOM.x;
@@ -52,8 +64,8 @@ void vertex() {
 		float tile = floor(seed * 3.999);
 		v_uv = (0.5 + (UV - 0.5) * mix(0.90, 0.82, k * k) + vec2(mod(tile, 2.0), floor(tile * 0.5))) * 0.5;
 		float heat = INSTANCE_CUSTOM.z * (1.0 - smoothstep(0.0, 0.62, k));
-		v_col = vec4(COLOR.rgb, COLOR.a * smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.42, 1.0, k)) * near);
-		v_k = vec4(k, heat, seed, clamp((w.y - ground) / (0.10 + size * 0.28), -1.0, 50.0));
+		v_col = vec4(COLOR.rgb, COLOR.a * smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.42, 1.0, k)) * near * wave_over(p.xz).y);
+		v_k = vec4(k, heat, seed, clamp((w.y - ground - wave_over(w.xz).x) / (0.10 + size * 0.28), -1.0, 50.0));
 		v_air = wild_air(p, INV_VIEW_MATRIX[3].xyz);
 		vec3 to = fire.xyz - p;
 		float far = length(to) / max(fire.w, 0.1);

@@ -158,6 +158,29 @@ func test_the_ground_seen_is_the_ground_stood_on() -> void:
 	_done()
 
 
+## Whoever only walks about has the view to themselves: it does not turn to a figure or to the Warden. In a fight it does.
+func test_the_view_is_left_alone() -> void:
+	_enter("open_land")
+	var p := g.player
+	p.pos = Vector3(-26, g.world.arena.ground_height(-26, -22, 90.0), -22)
+	g.cam.snap_to(p.pos, p.pos + Vector3(-10, 0, -3))
+	var yaw := g.cam.yaw
+	_go(240)
+	check(p.lock_target == g.opponent.id and absf(angle_difference(yaw, g.cam.yaw)) < 0.02, "four seconds near the Warden: turned by %.2f" % angle_difference(yaw, g.cam.yaw))
+	g.cam.play_scene(p.pos + Vector3(3, 2, 3), p.pos + Vector3(0, 1.4, 0), 33.0, 1.0)
+	_go(40)
+	g.cam.end_shot(0.0)
+	_go(2)
+	check(not g.cam.in_shot() and absf(angle_difference(yaw, g.cam.yaw)) < 0.03, "after a close-up it is as it was (%.2f)" % angle_difference(yaw, g.cam.yaw))
+	g.hub.touch._touch_down(0, g.hub.touch.get_layout().centers[TouchLayout.Id.ATTACK])
+	_go(6)
+	g.hub.touch._touch_up(0, g.hub.touch.get_layout().centers[TouchLayout.Id.ATTACK], false)
+	_go(180)
+	var to := g.opponent.pos - p.pos
+	check(absf(angle_difference(g.cam.yaw, atan2(to.x, to.z))) < 0.5, "after a blow at them it looks at them (%.2f)" % angle_difference(g.cam.yaw, atan2(to.x, to.z)))
+	_done()
+
+
 func test_the_first_words() -> void:
 	_enter("open_land")
 	_go(int((OpenLand.FIRST_S + 1.5) * 60.0))

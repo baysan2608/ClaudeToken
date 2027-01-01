@@ -309,9 +309,9 @@ func _process_intent(a: ActorState, it: ActorIntent) -> void:
 		a.element = it.element_select
 		emit("element", {"actor": a.id, "element": a.element})
 	if it.target_cycle:
-		_cycle_target(a)
-	if a.lock_target < 0 or not _valid_target(a, a.lock_target):
-		a.lock_target = _auto_target(a)
+		_cycle_target(a, it.look)
+	if a.lock_target < 0 or not _valid_target(a, a.lock_target, it.look):
+		a.lock_target = _auto_target(a, it.look)
 	# A technique cancel is an abort, never a commit: it drops a buffered technique press, and a
 	# press that arrives with it (focus loss right after touch-down) never starts one.
 	if it.tech_cancel and a.buffered == "tech":
@@ -874,16 +874,32 @@ func point_in_wall(p: Vector3, w: MatBody, pad: float = 0.0) -> bool:
 
 # ============================================================== targeting
 
-func _valid_target(a: ActorState, id: int) -> bool:
+func _valid_target(a: ActorState, id: int, look := Vector3.ZERO) -> bool:
 	var t := get_actor(id)
-	return t != null and t.team != a.team and t.health > 0.0
+	return t != null and t.team != a.team and t.health > 0.0 and _in_sight(a, t, look, true)
 
 
-func _auto_target(a: ActorState) -> int:
+## In the open land nobody is aimed at from its other end, and whoever does not fight (straw, the Warden before they are woken) only near by and while
+## one looks that way. x: m within which somebody is found, y: beyond which they are lost again.
+const OPEN_CALM := Vector2(16.0, 24.0)
+const OPEN_FOE := Vector2(90.0, 120.0)
+
+func _in_sight(a: ActorState, t: ActorState, look: Vector3, held: bool) -> bool:
+	if not arena.open:
+		return true
+	var to := Vector3(t.pos.x - a.pos.x, 0.0, t.pos.z - a.pos.z)
+	var calm := t.is_dummy or t.calm
+	var r := OPEN_CALM if calm else OPEN_FOE
+	if to.length() > (r.y if held else r.x):
+		return false
+	return not calm or look == Vector3.ZERO or to.length() < 3.0 or look.dot(to.normalized()) > (0.25 if held else 0.7)
+
+
+func _auto_target(a: ActorState, look := Vector3.ZERO) -> int:
 	var best := -1
 	var bd := INF
 	for t in actors:
-		if t.team == a.team or t.health <= 0.0:
+		if t.team == a.team or t.health <= 0.0 or not _in_sight(a, t, look, false):
 			continue
 		var d := a.pos.distance_to(t.pos)
 		if d < bd:
@@ -892,10 +908,10 @@ func _auto_target(a: ActorState) -> int:
 	return best
 
 
-func _cycle_target(a: ActorState) -> void:
+func _cycle_target(a: ActorState, look := Vector3.ZERO) -> void:
 	var ids: Array[int] = []
 	for t in actors:
-		if t.team != a.team and t.health > 0.0:
+		if t.team != a.team and t.health > 0.0 and _in_sight(a, t, look, true):
 			ids.append(t.id)
 	if ids.is_empty():
 		return
@@ -904,7 +920,7 @@ func _cycle_target(a: ActorState) -> void:
 	emit("target", {"actor": a.id, "target": a.lock_target})
 
 
-## World-space aim direction for an action: explicit drag aim, else lock target, else facing.
+## World-space aim direction for an action: explicit drag aim, else lock target, else (in the open land) where the stick or the view goes, else facing.
 func aim_dir(a: ActorState, it: ActorIntent) -> Vector3:
 	if it.aim_active and it.aim_dir.length() > 0.1:
 		return Vector3(it.aim_dir.x, 0, it.aim_dir.z).normalized()
@@ -914,6 +930,8 @@ func aim_dir(a: ActorState, it: ActorIntent) -> Vector3:
 		d.y = 0
 		if d.length() > 0.1:
 			return d.normalized()
+	elif arena.open and it.look != Vector3.ZERO:
+		return it.move.normalized() if it.move.length() > 0.3 else it.look
 	return a.forward()
 
 

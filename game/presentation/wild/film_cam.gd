@@ -10,6 +10,7 @@ const BACK := 5.2                # m
 const UP := 1.55
 const SHOULDER := 0.62
 const CLEAR := 0.55              # m the lens keeps over the ground
+const FIGHT := 3.5               # s after a blow for which the view still keeps to whoever it was for
 const TAKEN_BACK := 2.2          # s a drag keeps the view with the player
 const WIDE := 1.6                # width to height of the picture the lenses of the film were chosen for
 const AFTER := [2.6, 2.4, 4.2, 2.2]      # s the picture stays a film after the form has come to its blow, by element
@@ -29,6 +30,7 @@ var _pivot := Vector3.ZERO
 var _vel := Vector3.ZERO
 var _last := Vector3.INF
 var _speed := 0.0
+var _fight := 0.0                # s left of that
 var _hands_off := 9.0            # s since the last drag
 var _yaw_was := 0.0
 var _pitch_was := 0.0
@@ -122,13 +124,19 @@ func update(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 	_staged(dt, player_pos)
 
 
-## Nobody touches the view: it comes round behind a running player, or to the one they have locked on to.
+## Nobody touches the view: it comes round behind a running player, or in a fight to the one it is with.
 func _turn(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
+	var me: ActorState = world.get_actor(who) if world != null else null
+	if me != null:
+		var foe := world.get_actor(me.lock_target)
+		_fight = maxf(0.0, _fight - _real)
+		if foe != null and (me.stun > 0.0 or me.action != null and not me.action.id in ["evade", "ride"] or foe.action != null and not foe.is_dummy):
+			_fight = FIGHT
 	if _hands_off < 0.7:
 		return
 	var want := rig.yaw
 	var rate := 0.0
-	if target_pos != null:
+	if target_pos != null and _fight > 0.0:
 		var d := (target_pos as Vector3) - player_pos
 		want = atan2(d.x, d.z)
 		rate = 2.0

@@ -72,6 +72,11 @@ rumble near wave and storm. Ambience `wild*` (`AmbiencePlaces`), music: the quie
 - The button GREAT (`TouchLayout.Id.GREAT`, there only in the land): hold, drag to aim, let go; a ring fills with the power. Keys: R.
   Pad: left stick click or left trigger. The stick or the view also turns the aim. Cancel (Esc, the pad's cancel, a finger the system
   takes) loses the gathered form.
+- Whom a blow is for (`CombatWorld._in_sight`): straw and the sleeping Warden only within 16 m (kept to 24) and while the view looks that
+  way; the Warden awake within 90 m (kept to 120). With nobody there a blow goes where the stick is pushed, else where the view looks
+  (`ActorIntent.look`). A great form takes whoever stands within 18 degrees of that, up to 85 m.
+- The view belongs to whoever plays: without a finger on it, it comes round behind a runner, and turns to another only in a fight
+  (`FilmCam.FIGHT`, 3.5 s after the last blow). After a close-up it is as it was.
 - `Hud.film(on, at_once)`: 2.39:1 bars (9 % of the height each at most), every control but GREAT fades; reduced motion: no slide.
   The camera calls it when a great form is let loose and when it is over.
 - Nothing is on the screen but faint touch controls, gone after 5 s without a touch.

@@ -124,3 +124,9 @@ func _write(eye: Vector3) -> void:
 func lit_by(at: Vector3, far: float, color: Vector3) -> void:
 	mat.set_shader_parameter("fire", Vector4(at.x, at.y, at.z, far))
 	mat.set_shader_parameter("fire_color", color)
+
+
+## A great wave goes by: what it stands over is under water. size: half its width, its height (0: none any more), how long its back is.
+func flooded_by(at: Vector3, way: Vector3, size: Vector3) -> void:
+	mat.set_shader_parameter("wave", Vector4(at.x, at.z, way.x, way.z))
+	mat.set_shader_parameter("wave_size", Vector3(maxf(size.x, 1.0), size.y, maxf(size.z, 0.1)))

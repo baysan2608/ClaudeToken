@@ -19,6 +19,7 @@ func build(f: InputFrame, cam_yaw: float) -> ActorIntent:
 	var right := fwd.cross(Vector3.UP)
 	var m := f.move.limit_length(1.0)
 	intent.move = right * m.x + fwd * m.y
+	intent.look = fwd
 	intent.attack_pressed = f.attack_pressed
 	intent.attack_held = f.attack_held
 	intent.attack_released = f.attack_released

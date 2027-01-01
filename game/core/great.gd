@@ -20,6 +20,7 @@ const PEAK_REACH := Vector2(9.0, 17.0)
 const WAVE_SPEED := 19.0
 const WAVE_HALF := Vector2(12.0, 34.0)
 const WAVE_HIGH := Vector2(6.0, 17.0)
+const SWELL := 0.34              # of its height stands already while it is gathered (GreatFx shows it)
 const WAVE_LIFE := Vector2(3.4, 5.4)
 const COL := 3.0                 # m between two of its columns
 const CLIFF := 1.5               # rise a metre at which a column breaks
@@ -59,10 +60,15 @@ var took: Array[WildThing] = []  # what the storm carries
 var hit := {}                    # actor id -> tick
 
 
-## Where a great form of this power goes: the one who is aimed at, else so far along the aim, no further than the eye sees.
+## Where a great form of this power goes: the one who is aimed at, else whoever stands that way, else so far along the aim.
 static func aim(w: CombatWorld, a: ActorState, dir: Vector3, pow01: float, free: bool) -> Vector3:
-	var tgt := w.get_actor(a.lock_target)
-	if tgt != null and not free and tgt.health > 0.0 and tgt.pos.distance_to(a.pos) < REACH:
+	var tgt := w.get_actor(a.lock_target) if not free else null
+	if tgt == null and not free:
+		for t in w.actors:
+			var to := Vector3(t.pos.x - a.pos.x, 0.0, t.pos.z - a.pos.z)
+			if t.team != a.team and t.health > 0.0 and to.dot(dir) > to.length() * 0.95 and (tgt == null or to.length() < tgt.pos.distance_to(a.pos)):
+				tgt = t
+	if tgt != null and tgt.health > 0.0 and tgt.pos.distance_to(a.pos) < REACH:
 		return tgt.pos
 	var p := a.pos + dir * lerpf(NEAR, FAR, pow01)
 	return Vector3(p.x, w.arena.base_floor(p.x, p.z), p.z)
@@ -224,7 +230,7 @@ func _wave_begins(w: CombatWorld, a: ActorState) -> void:
 	var n := int(size / COL)
 	var cols: Array = []
 	for i in n * 2 + 1:
-		cols.append([1.0, w.wild.map.height(pos.x + side.x * (i - n) * COL, pos.z + side.z * (i - n) * COL)])
+		cols.append([1.0 - pow(absf(i - n) / float(n + 1), 2.0), w.wild.map.height(pos.x + side.x * (i - n) * COL, pos.z + side.z * (i - n) * COL)])
 	data = {"cols": cols, "n": n, "lake": lake, "high": 0.0, "speed": 3.0, "way": 0.0}
 
 
@@ -236,7 +242,7 @@ func column(i: int) -> Vector3:
 
 func _wave(w: CombatWorld) -> bool:
 	var map: WildMap = w.wild.map
-	var grown := smoothstep(0.0, 0.75, t) * (1.0 - smoothstep(life * 0.72, life, t))
+	var grown := lerpf(SWELL / (1.2 if data.lake else 1.0), 1.0, smoothstep(0.0, 0.75, t)) * (1.0 - smoothstep(life * 0.72, life, t))
 	data.high = height * grown
 	data.speed = move_toward(float(data.speed), WAVE_SPEED, 26.0 * Sim.DT)
 	pos += dir * float(data.speed) * Sim.DT
@@ -254,7 +260,7 @@ func _wave(w: CombatWorld) -> bool:
 				w.emit("wave_breaks", {"at": p + dir * 2.0, "k": c[0] * float(data.high) / 10.0, "dir": dir})
 			c[0] = maxf(0.0, float(c[0]) - 3.5 * Sim.DT)
 		else:
-			c[0] = minf(1.0 - pow(absf(i - n) / float(n + 1), 3.0) * 0.75, float(c[0]) + 0.5 * Sim.DT)
+			c[0] = minf(1.0 - pow(absf(i - n) / float(n + 1), 3.0) * 0.75, float(c[0]) + 0.9 * Sim.DT)
 		c[1] = move_toward(float(c[1]), g, (9.0 + absf(g - float(c[1])) * 3.0) * Sim.DT)
 		standing += int(float(c[0]) > 0.15)
 	if w.tick % 5 == 0 and float(data.high) > 0.8:

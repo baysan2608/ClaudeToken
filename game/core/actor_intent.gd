@@ -21,6 +21,8 @@ var great_held := false
 ## at the lock target / facing.
 var aim_dir := Vector3.ZERO
 var aim_active := false
+## Where the one at the controls looks (unit, XZ; zero: not told). In the open land a blow goes there when there is nobody to aim at.
+var look := Vector3.ZERO
 var element_select := -1
 var target_cycle := false
 
@@ -42,5 +44,6 @@ func clear() -> void:
 	great_held = false
 	aim_dir = Vector3.ZERO
 	aim_active = false
+	look = Vector3.ZERO
 	element_select = -1
 	target_cycle = false

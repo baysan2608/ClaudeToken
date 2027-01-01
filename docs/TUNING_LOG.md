@@ -861,3 +861,15 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | Middle level of the trees | up to 2000 a picture | 85 | two lists were one and the same array |
 | Bodies | the heavy stone's clip for all four | two clips for each element | |
 | Ride in the open land | 24 m/s after 5 s | after 3 s | who sees a form being gathered can get out of the way of most of it |
+
+## The open land: whom a blow is for, and whose the view is
+
+| What | Before | Now | Why |
+|---|---|---|---|
+| Target in the land | the nearest one, however far: a straw figure at 295 m | only who is near and looked at, or fights | a blow went to the other end of the land, not where one looked |
+| View with nobody touching it | turned to the target all the time | only for 3.5 s after a blow in a fight | it drifted to the Warden while one rode past |
+| View after a close-up | the follow lens had looked elsewhere meanwhile and flew round, through the swell | as it was before | found in the film, 27.3 to 28.1 s |
+| Wave at the start | from nothing, 0.1 s after the gathered swell was gone | grows out of the swell (0.34 of its height) | found in the film, 29.2 s |
+| Dust of teeth and stamp close to the lens | 0.62 and 0.45 thick at any distance | down to 0.19 and 0.34 | 1.3 s of plain dust before the peak |
+| The wave seen from behind | white foam all over, pleated | deep water with streaks that lie down its back, heaving slowly | it is what one sees of it for most of its way; it looked like a hill of crumpled paper |
+| Spray the wave has passed | cut by it in straight lines | fades where the water stands over it, gone behind the crest (`wave_over`) | white patches stood on the wall of water |

@@ -18,7 +18,7 @@ uniform float back = 1.0;            // how much of its long back there is yet
 uniform float run = 0.0;             // m it has gone
 uniform float most = 10.0;           // m, the height of its highest column
 uniform float mud = 0.0;             // earth it has taken up
-uniform vec3 deep_color = vec3(0.030, 0.105, 0.110);
+uniform vec3 deep_color = vec3(0.028, 0.118, 0.130);
 uniform vec3 sun_color = vec3(3.0, 2.2, 1.5);
 
 varying highp vec3 v_w;
@@ -48,14 +48,14 @@ void vertex() {
 	float k = clamp(curl * 1.3 - 0.95 * (1.0 - smoothstep(0.30, 0.62, n1)), 0.0, 1.0);
 	vec2 p = mix(UV2, VERTEX.zy, k);
 	vec2 nn = mix(CUSTOM0.xy, NORMAL.zy, k);
-	float h = at.w * (0.90 + 0.20 * n2);
+	float h = at.w * (1.0 + 0.20 * (n2 - 0.5) * smoothstep(0.35, 0.95, p.y));      // the crest is uneven, the back is not pleated by it
 	float behind = smoothstep(0.02, -0.15, p.x);
 	p.x = min(p.x, 0.0) * back + max(p.x, 0.0);
 	float up = smoothstep(0.3, 1.0, p.y);
 	vec3 w = at.xyz + dir * p.x * h + vec3(0.0, p.y * h - 0.15, 0.0);
 	// the back heaves with what has just gone through it
-	float heave = textureLod(ripple_tex, vec2(x * 0.021, (p.x * h + run) * 0.021), 3.0).r - 0.5;
-	w.y += heave * h * 0.20 * behind * smoothstep(0.02, 0.35, p.y);
+	float heave = textureLod(ripple_tex, vec2(x * 0.011, (p.x * h + run) * 0.016), 4.0).r - 0.5;
+	w.y += heave * h * 0.22 * behind * smoothstep(0.02, 0.35, p.y);
 	w += dir * (n2 - 0.5) * up * h * 0.20;
 	// the foot and the back lie on the ground wherever that goes
 	float low = 1.0 - smoothstep(0.0, 0.22, p.y);
@@ -91,7 +91,8 @@ void fragment() {
 	mediump vec4 g2 = texture(grunge_tex, q * vec2(0.097, 0.097 * pull) + (g1.rg - 0.5) * 0.10);
 	mediump vec4 g3 = texture(grunge_tex, q * vec2(0.31, 0.31 * pull) + (g2.rg - 0.5) * 0.08);
 	mediump vec2 r = (texture(ripple_tex, q * 0.055).rg * 2.0 - 1.0) * 1.1 + (texture(ripple_tex, q * 0.17 + 0.31).rg * 2.0 - 1.0) * 0.8 + (texture(ripple_tex, q * 0.55 + 0.7).rg * 2.0 - 1.0) * 0.45;
-	n = normalize(n + (side * r.x + cross(side, n) * r.y) * 0.36);
+	float rear = 1.0 - smoothstep(0.40, 0.56, s);                 // the long back, dark and smooth: what broke lies on it in streaks, drawn out behind the crest
+	n = normalize(n + (side * r.x + cross(side, n) * r.y) * mix(0.36, 0.20, rear));
 	mediump float c = max(dot(-view, n), 0.0);
 	mediump float fresnel = 0.02 + 0.80 * pow(1.0 - c, 5.0);
 	vec3 rf = reflect(view, n);
@@ -119,6 +120,12 @@ void fragment() {
 	foam = max(foam, smoothstep(0.34, 0.60, boil + front * 0.55 - 0.20));
 	float tail = 1.0 - smoothstep(0.02, 0.20, s);                 // the thin end of the back: a sheet of foam that is lost in the grass
 	foam = max(foam, smoothstep(0.40, 0.68, boil + tail * 0.22 - 0.06) * step(0.01, tail));
+	mediump vec4 g4 = texture(grunge_tex, q * vec2(0.083, 0.015) + (g1.rg - 0.5) * 0.09);
+	float fresh = smoothstep(0.10, 0.46, s);
+	mediump float lace = (1.0 - smoothstep(0.02, 0.05 + 0.14 * fresh, abs(g4.r - 0.5 + (g3.g - 0.5) * 0.20))) * smoothstep(0.36, 0.62, g1.g * 0.55 + g4.b * 0.25 + 0.24 * fresh);
+	lace = max(lace * (0.45 + 0.45 * fresh), smoothstep(0.54, 0.76, boil * 0.7 + fresh * fresh * 0.34 * g4.g) * 0.9);
+	float hem = 1.0 - smoothstep(0.015, 0.11, s);
+	foam = mix(foam, max(lace, smoothstep(0.44, 0.72, boil + hem * 0.48 - 0.32)), rear);
 	foam = clamp(foam, 0.0, 1.0);
 	vec3 white = vec3(0.80, 0.85, 0.87) * (amb_c * 1.05 + sun_color * 0.24 * (lit * 0.75 + 0.25)) * (0.55 + 0.75 * g3.r);
 	white = mix(white, white * vec3(0.78, 0.66, 0.53), mud * 0.75);

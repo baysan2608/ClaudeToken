@@ -135,6 +135,44 @@ func test_open_land_figures_stand_up_again() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(book.path))
 
 
+func test_open_land_nobody_is_aimed_at_from_afar() -> void:
+	var r := Scenarios.build("open_land", Progression.new(), 3)
+	var w: CombatWorld = r.world
+	var p: ActorState = r.player
+	var it := ActorIntent.new()
+	var at := func(x: float, z: float) -> int:
+		p.pos = Vector3(x, w.arena.ground_height(x, z, 90.0), z)
+		p.vel = Vector3.ZERO
+		w.step({p.id: it})
+		return p.lock_target
+	var straw: ActorState = w.actors.filter(func(a: ActorState) -> bool: return a.is_dummy)[0]
+	var x := straw.pos.x
+	var z := straw.pos.z
+	var o: ActorState = r.opponent
+	o.calm = true
+	it.look = Vector3(0, 0, -1)
+	check(at.call(x, z + 34.0) < 0, "a straw figure 34 m away: nobody")
+	check(at.call(x, z + 10.0) >= 0, "10 m: found")
+	check(at.call(x, z + 20.0) >= 0, "20 m: still held")
+	it.look = Vector3(0, 0, 1)
+	check(at.call(x, z + 20.0) < 0 and at.call(x, z + 10.0) < 0, "looking the other way: nobody")
+	it.look = Vector3(0, 0, -1)
+	check(at.call(o.pos.x, o.pos.z + 30.0) < 0, "the Warden is left in peace from 30 m")
+	o.calm = false
+	check(at.call(o.pos.x, o.pos.z + 50.0) == o.id, "but not once they fight, from 50 m")
+	it.look = Vector3(0, 0, 1)
+	check(at.call(o.pos.x, o.pos.z + 70.0) == o.id, "wherever one looks")
+	check(at.call(o.pos.x + 110.0, o.pos.z + 110.0) < 0, "until one is out of reach")
+	o.calm = true
+	at.call(60.0, 60.0)
+	it.look = Vector3(0.6, 0, 0.8)
+	check(w.aim_dir(p, it).is_equal_approx(it.look), "with nobody there a blow goes where one looks")
+	it.move = Vector3(1, 0, 0)
+	check(w.aim_dir(p, it).is_equal_approx(it.move), "or where one steers")
+	it.clear()
+	check(w.aim_dir(p, it).is_equal_approx(p.forward()), "or, if nobody says where, ahead")
+
+
 func test_open_land_words_are_said_once() -> void:
 	var r := Scenarios.build("open_land", Progression.new(), 3)
 	var w: CombatWorld = r.world

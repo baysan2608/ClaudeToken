@@ -25,6 +25,7 @@ func _setup(el := E.EARTH, far := 30.0, at := HOME, seed_value := 3) -> void:
 	a = h.actor("A", at, 0, {}, el)
 	b = h.actor("B", at + FWD * far, 1, {}, E.EARTH)
 	b.is_dummy = true
+	h.it(a).look = FWD
 	h.step(2)
 	h.log.clear()
 	_e0 = h.w.system_energy() - h.w.ledger_balance()

@@ -7,6 +7,7 @@ var id := 0
 var name := ""
 var team := 0
 var is_dummy := false        # practice target: never acts
+var calm := false            # no enemy yet: the Warden of the open land before somebody strikes at them
 
 var pos := Vector3.ZERO      # feet
 var vel := Vector3.ZERO
