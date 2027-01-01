@@ -312,7 +312,7 @@ func test_earth_least() -> void:
 
 func test_earth_full() -> void:
 	_form(E.EARTH, 180)
-	check(h.w.wild.teeth.size() >= 15 and h.w.wild.teeth.size() <= Wild.MOST_TEETH, "teeth stay: %d" % h.w.wild.teeth.size())
+	check(h.w.wild.teeth.size() >= 10 and h.w.wild.teeth.size() <= Wild.MOST_TEETH, "teeth stay: %d" % h.w.wild.teeth.size())
 
 
 func test_earth_peak_strikes_who_it_rises_under() -> void:

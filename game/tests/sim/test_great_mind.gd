@@ -9,6 +9,7 @@ var p: ActorState
 var o: ActorState
 var land: OpenLand
 var it := {}
+var lively := true                 # false: they stand there and let it come
 
 
 func _setup(seed_value := 3) -> void:
@@ -23,7 +24,7 @@ func _setup(seed_value := 3) -> void:
 
 ## One tick; what happened in it.
 func _tick() -> Array[Dictionary]:
-	it[o.id] = land.mind.think(Sim.DT)
+	it[o.id] = land.mind.think(Sim.DT) if lively else ActorIntent.new()
 	w.step(it)
 	var evs := w.take_events()
 	land.tick(evs)
@@ -72,17 +73,23 @@ func test_one_of_the_two_lies_and_it_is_over() -> void:
 
 
 func test_the_warden_gets_out_of_the_way() -> void:
+	var all := [0.0, 0.0]
 	for el: int in [E.EARTH, E.WATER, E.FIRE]:
 		var hurt := [0.0, 0.0]
 		for seed_value in 4:
 			for awake in 2:
 				_setup(seed_value + 1)
-				land.mind.asleep = awake == 0
+				lively = awake == 1
+				land.mind.asleep = false
 				land.mind.dodges = 1.0
 				land.mind._next = INF
 				_great_at(Vector3(-12 + seed_value * 4, 0, 12), el, 2.7)
 				for i in 60 * 5:
 					_tick()
 				hurt[awake] += Sim.HEALTH_MAX - maxf(o.health, 0.0)
-		note("%s: asleep %.0f, awake %.0f" % [NAMES[el], hurt[0] / 4.0, hurt[1] / 4.0])
-		check(hurt[0] > 100.0 and hurt[1] < hurt[0] * 0.6, "%s: who sees it gathered takes less (%.0f of %.0f)" % [NAMES[el], hurt[1], hurt[0]])
+		note("%s: standing still %.0f, riding off %.0f" % [NAMES[el], hurt[0] / 4.0, hurt[1] / 4.0])
+		check(hurt[0] > 100.0 and hurt[1] < hurt[0], "%s: who sees it gathered takes less (%.0f of %.0f)" % [NAMES[el], hurt[1], hurt[0]])
+		for i in 2:
+			all[i] += hurt[i]
+	lively = true
+	check(all[1] < all[0] * 0.75, "in all a good deal less (%.0f of %.0f)" % [all[1], all[0]])

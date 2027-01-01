@@ -156,7 +156,7 @@ func test_open_land_words_are_said_once() -> void:
 	check(book.seen.has("land_great") and book.seen.has("land_elements") and not book.seen.has("land_ride"), "what is done is learnt at once")
 	for i in int((OpenLand.SAY_S + OpenLand.GAP_S + 1.0) / Sim.DT):
 		land.tick(none)
-	check(land.line_key() == "", "and never said again; the ride line does not come back in this visit")
+	check(land.line_key() == "land_rival", "and never said again; the ride line does not come back in this visit, the Warden's is the last")
 	var again := OpenLand.new(w, p, Progression.load_from(book.path))
 	for i in int((OpenLand.FIRST_S + 1.0) / Sim.DT):
 		again.tick(none)

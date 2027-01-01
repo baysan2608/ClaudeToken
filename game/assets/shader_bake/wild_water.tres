@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://presentation/shaders/wild_water.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+metadata/source = "b651776cc1aed2e3"

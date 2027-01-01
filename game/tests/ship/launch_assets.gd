@@ -76,7 +76,7 @@ static func courts_and_lights() -> PackedStringArray:
 	return out
 
 
-## Free practice on that court, at the highest tier.
+## Free practice on that court (the open land is a place of its own), at the highest tier.
 static func show_court(g: Game, key: String) -> void:
 	g.settings.court = key.get_slice("/", 0)
 	g.settings.light = key.get_slice("/", 1)
@@ -85,7 +85,7 @@ static func show_court(g: Game, key: String) -> void:
 	if g.title != null:
 		g._drop_title()
 	g.activity.attract = false
-	g.load_scenario("spar")
+	g.load_scenario("spar" if not key.begins_with("wild/") else "%s@%s" % [OpenLand.ID, key.get_slice("/", 1)])
 	await settle(g)
 
 

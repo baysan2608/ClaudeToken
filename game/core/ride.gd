@@ -15,7 +15,7 @@ const BLOCKED := 0.4             # share of the way of one tick that must have b
 const DROP_BEHIND := 0.6         # m behind the feet the water comes down
 const LEAST_DROP := 0.15         # kg: less stays in the skin
 const OPEN_SPEED := 24.0         # m/s: as fast as one gets in the open land ...
-const OPEN_GAIN := 0.55          # ... by this share of the speed of the ride every second
+const OPEN_GAIN := 1.0           # ... by this share of the speed of the ride every second
 const FLOAT := {Sim.Element.WATER: -0.01, Sim.Element.AIR: 0.02}      # m above the level of the pool: on it, wet or dry
 
 

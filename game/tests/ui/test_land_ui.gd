@@ -98,7 +98,7 @@ func test_gathered_on_the_button() -> void:
 func test_left_alone_the_controls_go() -> void:
 	_enter("open_land")
 	var touch := g.hub.touch
-	g.progress.seen.merge({"land_ride": true, "land_great": true, "land_elements": true})
+	g.progress.seen.merge({"land_ride": true, "land_great": true, "land_elements": true, "land_rival": true})
 	_go(int((TouchControls.LAND_IDLE_S + TouchControls.LAND_GO_S + 1.0) * 60.0))
 	check(touch.shown_share() < 0.05, "gone (%.2f)" % touch.shown_share())
 	var at := touch.get_layout().centers[TouchLayout.Id.ATTACK]
@@ -139,7 +139,7 @@ func test_the_first_words() -> void:
 			var c := l.centers[id]
 			check(c.distance_to(c.clamp(r.position, r.end)) >= l.radii[id], "clear of control %d" % id)
 	check(g.hud.get_viewport_rect().encloses(r), "on the screen")
-	g.progress.seen.merge({"land_ride": true, "land_great": true, "land_elements": true})
+	g.progress.seen.merge({"land_ride": true, "land_great": true, "land_elements": true, "land_rival": true})
 	g.load_scenario("open_land")
 	_go(int((OpenLand.FIRST_S + 2.0) * 60.0))
 	check(g.activity.land.line_key() == "" and g.hud._land_a == 0.0, "done once: quiet")

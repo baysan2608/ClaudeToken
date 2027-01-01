@@ -51,7 +51,7 @@ static func _edge(side: int, i: int) -> int:
 
 ## known: Vector2i of a chunk -> [heights, tones] for those that are there (all of them within three levels, only the changed ones above).
 ## Gives {mesh, water (or null), lo, hi}.
-static func build(map: WildMap, level: int, key: Vector2i, known: Dictionary, sun: Vector3, range_m: float) -> Dictionary:
+static func build(map: WildMap, level: int, key: Vector2i, known: Dictionary, sun: Vector3, range_m: float, bare := false) -> Dictionary:
 	var s := 1 << level
 	var x0 := key.x * span(level)
 	var z0 := key.y * span(level)
@@ -145,9 +145,19 @@ static func build(map: WildMap, level: int, key: Vector2i, known: Dictionary, su
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_CUSTOM0] = extra
 	arr[Mesh.ARRAY_INDEX] = indices()
+	var land: Variant = [arr, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT]
+	var water: Variant = [_water(h, s), 0] if lo < WildMap.LEVEL else null
+	return {"mesh": land if bare else made(land), "water": water if bare else made(water), "lo": lo, "hi": hi, "stained": stained}
+
+
+## [arrays, format flags] as a mesh. Workers do this too; only the engine's server without a picture (tests) cannot take meshes from several
+## threads at once: there the main thread does it (`bare`).
+static func made(of: Variant) -> ArrayMesh:
+	if not of is Array:
+		return of
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	return {"mesh": m, "water": _water(h, s) if lo < WildMap.LEVEL else null, "lo": lo, "hi": hi, "stained": stained}
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, of[0], [], {}, of[1])
+	return m
 
 
 ## At C x C points: x how much of the sun comes over the hills, y how thick the woods are.
@@ -178,7 +188,7 @@ static func _far(map: WildMap, h: PackedFloat32Array, s: int, x0: int, z0: int, 
 
 
 ## The water of a tile: its wet cells at LEVEL, UV.x how deep it is there.
-static func _water(h: PackedFloat32Array, s: int) -> ArrayMesh:
+static func _water(h: PackedFloat32Array, s: int) -> Array:
 	var w := N + 1
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -199,6 +209,4 @@ static func _water(h: PackedFloat32Array, s: int) -> ArrayMesh:
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_INDEX] = ix
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return m
+	return arr

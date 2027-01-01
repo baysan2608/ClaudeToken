@@ -8,7 +8,7 @@ const KINDS := ["great", "tree_down"]
 const HOLD := 2.62                # s: all of it is gathered
 ## When, which element, from where, where to.
 const FORMS := [[15.0, Sim.Element.EARTH, Vector3(9, 0, 3), Vector3(-46, 0, -35)], [26.0, Sim.Element.WATER, Vector3(14, 0, -38), Vector3(84, 0, -22)],
-	[37.0, Sim.Element.FIRE, Vector3(4, 0, 38), Vector3(60, 0, 53)], [47.0, Sim.Element.AIR, Vector3(4, 0, 22), Vector3(60, 0, 41)]]
+	[37.0, Sim.Element.FIRE, Vector3(0, 0, -2), Vector3(50, 0, 27)], [47.0, Sim.Element.AIR, Vector3(-6, 0, 22), Vector3(52, 0, 23)]]
 const EDGE := Vector3(-103.8, 0, 40.0)
 const MEADOW := Vector3(-6, 0, 62)
 
@@ -63,5 +63,5 @@ func frame(g: Game, f: InputFrame, t: float) -> void:
 		elif t >= b[0] and t < b[0] + HOLD + 0.4:
 			f.tech_aim_active = false
 	if _cue("last", t >= 56.5):
-		var y := g.world.arena.ground_height(14.0, 20.0, 90.0)
-		g.cam.play_scene(Vector3(14, y + 2.0, 20), Vector3(60, y + 9.0, 46), 46.0, 9.0, Vector3(2, y + 12.0, 12), Vector3(60, y + 13.0, 46))
+		var y := g.world.arena.ground_height(4.0, 1.0, 90.0)
+		g.cam.play_scene(Vector3(4, y + 2.0, 1), Vector3(52, y + 9.0, 27), 46.0, 9.0, Vector3(-8, y + 12.0, -6), Vector3(52, y + 13.0, 27))

@@ -302,8 +302,8 @@ exploration of the game and the calm side of mastery: whoever knows what the ele
 
 ## The open land
 
-A country without walls (`docs/OPEN_LAND.md`), from the title or the Practice page, in three lights. No score and nobody who attacks: straw figures, a lake,
-ruins, woods, and GREAT. The button is held to gather and let go to let loose; what comes is twenty to forty times the size of anything in the courts, and
+A country without walls (`docs/OPEN_LAND.md`), from the title or the Practice page, in three lights. No score: straw figures, a lake, ruins, woods, and GREAT.
+The Warden waits by the lake; whoever strikes at them is answered with the same, until one of the two lies. The button is held to gather and let go to let loose; what comes is twenty to forty times the size of anything in the courts, and
 the land keeps what it did to it until "Heal the land". Riding has no end there. It is staged like a film: bars, no display, silence before the blow.
 
 ## Arenas

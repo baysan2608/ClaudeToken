@@ -52,6 +52,7 @@ var _queue: Array = []           # [how urgent, Vector3i or Vector2i (a chunk)]
 var _jobs := {}                  # task id -> true
 var _done: Array = []
 var _lock := Mutex.new()
+var _bare := DisplayServer.get_name() == "headless"      # see WildTiles.made
 var _asked := {}                 # Vector2i: chunks under way
 var _stains := {}                # Vector2i -> s until its tiles are made anew
 var _ground: Image
@@ -389,7 +390,7 @@ func _known(key: Vector3i) -> Dictionary:
 
 
 func _make_tile(key: Vector3i, known: Dictionary, range_m: float) -> void:
-	var r := WildTiles.build(map, key.x, Vector2i(key.y, key.z), known, _sun, range_m)
+	var r := WildTiles.build(map, key.x, Vector2i(key.y, key.z), known, _sun, range_m, _bare)
 	r["key"] = key
 	_lock.lock()
 	_done.append(r)
@@ -435,12 +436,12 @@ func _collect() -> bool:
 			t.land = _instance(land_mat, t.key)
 			t.land.visible = t.shown
 			anew = true
-		t.land.mesh = r.mesh
+		t.land.mesh = WildTiles.made(r.mesh)
 		if r.water != null:
 			if t.water == null:
 				t.water = _instance(water_mat, t.key)
 				t.water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			t.water.mesh = r.water
+			t.water.mesh = WildTiles.made(r.water)
 			t.water.visible = t.shown
 		elif t.water != null:
 			t.water.queue_free()

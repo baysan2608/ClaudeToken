@@ -223,8 +223,8 @@ func _ring(i: int, db: float) -> void:
 
 
 func _process(dt: float) -> void:
-	if _g == null or _g.player == null:
-		return
+	if _g == null or _g.player == null or court == "kiln" and _g.world.arena.fires.size() <= Finds.COLD_KILN:
+		return        # (on the way out the next place's world is there a picture before this goes)
 	for el: String in _open:
 		var on: bool = _finds.opened.has(el)
 		if on and _open[el] < 1.0:

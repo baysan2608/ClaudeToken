@@ -860,3 +860,4 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | Trees before the lens | stood in the picture | it goes round them or nearer, leaves within 3 m give way | the first film was shot through a trunk |
 | Middle level of the trees | up to 2000 a picture | 85 | two lists were one and the same array |
 | Bodies | the heavy stone's clip for all four | two clips for each element | |
+| Ride in the open land | 24 m/s after 5 s | after 3 s | who sees a form being gathered can get out of the way of most of it |

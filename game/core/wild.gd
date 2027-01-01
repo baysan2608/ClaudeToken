@@ -519,7 +519,7 @@ func tooth(w: CombatWorld, at: Vector2, high: float, lean: Vector3, by: int) -> 
 	t.r = high * 0.17
 	t.h = high * 0.92
 	t.mass = 3000.0 * t.r * t.r * high
-	t.hp = 1500.0 + 700.0 * high
+	t.hp = 1500.0 + 700.0 * high * maxf(1.0, pow(high / 6.0, 2.0))      # as strong as it is thick: what falls back on a peak does not fell it
 	t.born = w.tick
 	t.by = by
 	var y := lean.normalized()

@@ -40,6 +40,10 @@ boulders. Tests: `tests/sim/test_wild.gd`.
 | `tree_cracks`, `tree_down` (at the crown, from the middle, dir, water) | `thing` |
 | `thud` (at, k 0.05 to 2, thing, wet), `splash` (at, k), `wave_breaks` (at, k, dir) | |
 
+The Warden waits by the lake (`OpenLand.RIVAL_AT`), at rest until a great form lands within 26 m of them or they are struck. Then `actors/ai/great_mind.gd`
+fights: great forms from 24 to 44 m away, the blows of the courts close by, a ride sideways when they see the other gather. It is over when one of the two
+lies (both stand up again). Tests: `tests/sim/test_great_mind.gd`.
+
 While a form lives the view reads it: `Great.pos, dir, side, size, height, t, life, data` (each form's `data` is written down over its code).
 
 ## How it is shown

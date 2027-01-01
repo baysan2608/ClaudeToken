@@ -46,6 +46,7 @@ var player: ActorState
 var opponent: ActorState
 var ai: AiBrain
 var mind: GreatMind               # the rival of the open land, in place of `ai`
+var _barred := false              # the film's bars, as FilmCam last asked for them
 var pc := PlayerController.new()
 var fighters := {}
 var _rival_size := Vector2.ZERO      # half height and width of the frame round the locked rival, smoothed: _rival_frame()
@@ -397,6 +398,7 @@ func load_scenario(id: String) -> void:
 	cam.alone = QuietHour.is_id(scenario_id)
 	hud.quiet = cam.alone or OpenLand.is_id(scenario_id)
 	hud.film(false, true)
+	_barred = false
 	var look := opponent.pos if opponent else player.pos + Vector3(0, 0, -5)
 	if world.actors.size() > 1 and opponent == null:
 		look = world.actors[1].pos
@@ -1438,7 +1440,9 @@ func _film() -> void:
 		return
 	FightSpeed.set_pace(f.pace if not _paused else 1.0)
 	arena_view.wild.dim(f.dim)
-	hud.film(f.bars)
+	if f.bars != _barred:
+		_barred = f.bars
+		hud.film(_barred)
 
 
 ## Where the camera stands beside the player: in the half of the picture the touch controls leave free.

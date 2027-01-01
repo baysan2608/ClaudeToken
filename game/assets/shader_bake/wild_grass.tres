@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://presentation/shaders/wild_grass.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+metadata/source = "e9619978d21b64ed"
