@@ -11,7 +11,7 @@ Paste this line into the Terminal of a Mac that has Xcode. It is the same line f
 
 It fetches the project (`~/Fourfold`), Godot and its iOS template (about 600 MB together), tells you what only you can do (sign in to Xcode with your
 Apple ID, cable, Trust, Developer Mode), then exports, builds, signs, installs and starts. With a free Apple ID the app opens for 7 days.
-Tested on Linux with the Mac's old bash and stand-ins for Apple's tools, not yet on a Mac.
+It has put the game on an iPad Pro from a Mac with Xcode 27.3.
 After ten minutes of play open Settings, About: "How it runs on this device" lists device, start, speed and quality. A screenshot of it tells what no computer here can measure.
 
 ## 0. What is ready

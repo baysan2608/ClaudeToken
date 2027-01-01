@@ -21,6 +21,7 @@ var pulse := 0.0
 var _shot_frames := 0
 var _p := PackedFloat64Array()
 var _t := 0.0
+static var now := 0.0                  # the same for whoever else asks: seconds of the recording
 var _frames := 0
 var _draws := 0.0
 var _draws_max := 0.0
@@ -67,6 +68,7 @@ static func from_args() -> CaptureTools:
 
 func apply(g: Game, dt: float) -> void:
 	_t += dt
+	now = _t
 	if not film.is_empty() or pulse > 0.0:
 		var on := pulse > 0.0 and floori((_t + 0.001) / pulse) != floori((_t - dt + 0.001) / pulse)
 		for w in film:

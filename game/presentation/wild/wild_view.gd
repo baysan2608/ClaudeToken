@@ -48,6 +48,7 @@ var _theme := {}
 var _sun := Vector3.UP
 var _quality := 1
 var _tiles := {}                 # Vector3i(level, x, z) -> Tile
+var eye_now := Vector3.ZERO      # where the lens is
 var _tick := 0
 var _queue: Array = []           # [how urgent, Vector3i or Vector2i (a chunk)]
 var _jobs := {}                  # task id -> true
@@ -192,6 +193,7 @@ func range_of(level: int) -> float:
 # ================================================================ every frame
 
 func look(at: Vector3, dt: float) -> void:
+	eye_now = at
 	for m in mats:
 		m.set_shader_parameter("eye", at)
 	_collect()

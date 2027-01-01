@@ -52,6 +52,7 @@ func _listen(g: Game, kinds: Array) -> void:
 func _cue(name: String, cond: bool) -> bool:
 	if cond and not _done.has(name):
 		_done[name] = true
+		print("[show] %s at %.2f" % [name, CaptureTools.now])       # for the cut: what begins when
 		return true
 	return false
 

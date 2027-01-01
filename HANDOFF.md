@@ -21,7 +21,7 @@ projectiles: a thrown stone can be caught, melted, poured as a wave, robbed of i
 |---|---|
 | Tested | `tools/scripts/test_all.sh`: 34 suites, 6 to 8 minutes on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
 | Looked at | Stills and films drawn by the CPU (`docs/media/`, `dev/duel_stills.gd`, `capture.sh`) |
-| **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** The iPad script and the shader baking have not run on a Mac |
+| **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** `tools/scripts/ipad.sh` has put the game on an iPad Pro (31 Dec 2026, Xcode 27.3); how it ran there is not written down |
 
 The first device session decides most of what comes next: follow the checklist in `docs/PERF.md` and write the results there. The game counts for you: Settings, About, "How it runs on this device".
 

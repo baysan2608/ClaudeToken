@@ -684,6 +684,7 @@ func _gathering(dt: float, _late: float) -> void:
 				_floats.append(Vector4(_rng.randf() * TAU, _rng.randf_range(1.8, 7.5), _rng.randf_range(0.0, 0.2), lerpf(0.10, 0.75, pow(_rng.randf(), 2.0))))
 			var mm := (_gather[el] as MultiMeshInstance3D).multimesh
 			mm.visible_instance_count = _floats.size()
+			var to := Vector3(_view.eye_now.x - p.x, 0, _view.eye_now.z - p.z).normalized()
 			for i in _floats.size():
 				var f := _floats[i]
 				f.x += dt * (0.5 + 1.3 * k) * 3.0 / f.y
@@ -691,6 +692,9 @@ func _gathering(dt: float, _late: float) -> void:
 				_floats[i] = f
 				var at := Vector3(p.x + cos(f.x) * f.y, 0, p.z + sin(f.x) * f.y)
 				at.y = _view.map.height(at.x, at.z) + f.z - f.w * 0.4 + 0.10 * sin(_clock * 2.3 + i)
+				# what drifts between the lens and who gathers it goes up and over
+				var off := absf((at.x - p.x) * to.z - (at.z - p.z) * to.x)
+				at.y += 3.4 * (1.0 - smoothstep(0.5, 1.7 + f.w, off)) * smoothstep(0.4, 2.0, (at.x - p.x) * to.x + (at.z - p.z) * to.z)
 				mm.set_instance_transform(i, Transform3D(Basis(Vector3(sin(i * 3.1), cos(i * 1.7), sin(i * 5.3)).normalized(), _clock * (0.4 + 0.7 * fposmod(i * 0.37, 1.0)) + i).scaled(Vector3.ONE * f.w), at))
 			if due:
 				var a := _rng.randf() * TAU

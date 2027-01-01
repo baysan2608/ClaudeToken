@@ -56,6 +56,13 @@ func frame(g: Game, f: InputFrame, t: float) -> void:
 			f.element_select = b[1]
 			_put(g, p, b[2], b[3])
 			g.cam.snap_to(p.pos, p.pos + way.normalized() * 9.0)
+		if _cue("close%d" % i, t >= b[0] - 0.62):          # who does it, before what they do
+			var d := way.normalized()
+			var s := Vector3(-d.z, 0, d.x) * (1.0 if i % 2 == 0 else -1.0)
+			var c := p.pos + Vector3(0, 1.42, 0)
+			g.cam.play_scene(c + d * 2.5 + s * 1.5 - Vector3(0, 0.5, 0), c + Vector3(0, 0.02, 0), 33.0, 1.9, c + d * 1.9 + s * 0.7 - Vector3(0, 0.25, 0), c + Vector3(0, 0.10, 0))
+		if _cue("wide%d" % i, t >= b[0] + 0.95):
+			g.cam.end_shot(0.0)
 		if t >= b[0] and t < b[0] + HOLD + 0.2:
 			if _cue("form%d" % i, true):
 				_press(f, "great", t, HOLD)
