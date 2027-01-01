@@ -35,6 +35,9 @@ func press(a: ActorState, what: String) -> void:
 			i.tech_held = true
 		"evade":
 			i.evade_pressed = true
+		"great":
+			i.great_pressed = true
+			i.great_held = true
 		"ride":                      # EVADE kept down, until release("ride")
 			i.evade_pressed = true
 			i.evade_held = true
@@ -51,6 +54,8 @@ func release(a: ActorState, what: String) -> void:
 		"tech":
 			i.tech_held = false
 			i.tech_released = true
+		"great":
+			i.great_held = false
 		"ride":
 			i.evade_held = false
 
@@ -84,6 +89,7 @@ func step(n: int = 1) -> void:
 			x.tech_pressed = false
 			x.tech_released = false
 			x.tech_cancel = false
+			x.great_pressed = false
 			x.element_select = -1
 			x.target_cycle = false
 

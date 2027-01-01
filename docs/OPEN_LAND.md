@@ -14,6 +14,11 @@ the four **great forms** are let loose there. The courts stay what they are; not
 | `core/great.gd` | The four great forms, one object each while it lasts. |
 | `combat/act_great.gd` | GREAT: gather while it is held (0.45 to 2.6 s), let loose when it is let go. |
 
+Whatever is asked about a place (near, ground_height, push_out, thing_hit) makes the chunks it needs, so the rules do not depend on what the view
+made beforehand; Wild makes one chunk a tick round whoever walks there. What one tick would be too short for is spread: a blast's teeth break four a
+tick, the sun's blast and burning follow its crater by a tick each, the peak's teeth stand a tick after the ground breaks. Broken rock: at most 160
+boulders. Tests: `tests/sim/test_wild.gd`.
+
 `ActorIntent.great_pressed / great_held`. Riding (EVADE kept down) has no end there and gets as fast as 24 m/s.
 
 ## Events (all carry `tick`)

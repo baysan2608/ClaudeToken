@@ -1429,8 +1429,9 @@ func _update_bodies() -> void:
 			b.wind = {}                    # out of the wind into somebody's hands
 			var to := b.hold_point - b.pos
 			var v := to * HOLD_PULL
-			if v.length() > 22.0:
-				v = v.normalized() * 22.0
+			var most := 34.0 if arena.open else 22.0       # a ride out there is faster than that
+			if v.length() > most:
+				v = v.normalized() * most
 			b.vel = v
 			b.pos += v * dt
 			if b.form == Sim.Form.WAVE:

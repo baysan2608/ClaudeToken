@@ -17,6 +17,9 @@ const REST := 1.1                # m/s
 const FLIGHT := 14.0             # s after which it lies, whatever it does
 const BURN_EVERY := 6            # ticks
 const HOT := 5.0                 # damage a second in burning grass
+const MOST_RUBBLE := 160         # boulders of broken teeth that stay; the oldest goes
+const BREAKS := 4                # teeth of one blast that go to pieces on one tick
+const AWAKE := 4                 # chunks round whoever walks there that are made in good time, one a tick
 
 var map: WildMap
 var moving: Array[WildThing] = []
@@ -24,7 +27,11 @@ var burning: Array[WildThing] = []
 var grass := {}                  # Vector2i of CELL -> [s left, cells from where it was lit, by, may it go on]
 var greats: Array[Great] = []
 var teeth: Array[WildThing] = []
+var next_great := 1              # ids of the great forms of this land
+var rubble: Array[WildThing] = []
 var _loose: Array = []           # [tick, thing]: blocks that have lost what they stood on
+var _unsorted := false
+var _breaking: Array = []        # [tooth, its speed, by]: teeth a blast has cracked, a few of them go each tick
 
 
 func _init(m: WildMap) -> void:
@@ -32,14 +39,27 @@ func _init(m: WildMap) -> void:
 
 
 func step(w: CombatWorld) -> void:
+	_wake(w)
+	for t in map.undercut:
+		t.by = -1
+		_loose.append([w.tick, t])
+		_unsorted = true
+	map.undercut.clear()
+	if _unsorted:                  # once a tick at most: a blast under a tower adds a hundred
+		_unsorted = false
+		_loose.sort_custom(_sooner)
+	for i in mini(BREAKS, _breaking.size()):
+		var q: Array = _breaking.pop_front()
+		shatter(w, q[0], q[1], q[2])
 	for g: Great in greats.duplicate():
 		if not g.step(w):
 			greats.erase(g)
 			w.emit("great", {"id": g.id, "phase": "end", "great": g})
 	while not _loose.is_empty() and int(_loose[0][0]) <= w.tick:
 		var t: WildThing = _loose.pop_front()[1]
-		if t.still():
-			fling(w, t, Vector3(w.rng.randf_range(-1.0, 1.0), 0.0, w.rng.randf_range(-1.0, 1.0)), t.by)
+		if t.still() and not fling(w, t, Vector3(w.rng.randf_range(-1.0, 1.0), 0.0, w.rng.randf_range(-1.0, 1.0)), t.by):
+			_loose.append([w.tick + 30, t])       # too much under way: it comes down in a moment
+			_unsorted = true
 	for i in range(moving.size() - 1, -1, -1):
 		var t := moving[i]
 		match t.state:
@@ -49,6 +69,25 @@ func step(w: CombatWorld) -> void:
 			moving.remove_at(i)
 	if w.tick % BURN_EVERY == 0:
 		_burn(w)
+
+
+static func _sooner(a: Array, b: Array) -> bool:
+	return a[0] < b[0] or a[0] == b[0] and (a[1] as WildThing).id < (b[1] as WildThing).id
+
+
+## The land round whoever walks there is made a piece a tick, nearest first, so that no blow has to make much of it at once.
+func _wake(w: CombatWorld) -> void:
+	for a in w.actors:
+		if a.is_dummy:
+			continue
+		var mid := Vector2i(floori(a.pos.x / WildMap.CHUNK), floori(a.pos.z / WildMap.CHUNK))
+		for ring in AWAKE + 1:
+			for z in range(-ring, ring + 1):
+				for x in range(-ring, ring + 1):
+					var k := mid + Vector2i(x, z)
+					if maxi(absi(x), absi(z)) == ring and not map.chunks.has(k):
+						map.chunk_of(k.x * WildMap.CHUNK, k.y * WildMap.CHUNK)
+						return
 
 
 # ================================================================ setting things going
@@ -101,8 +140,8 @@ func _start(w: CombatWorld, t: WildThing, state: int) -> void:
 				u.rests_on.clear()
 				u.by = t.by
 				_loose.append([w.tick + 2 + w.rng.randi() % 4, u])
+				_unsorted = true
 		t.rests_on.clear()
-		_loose.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
 func _rest(w: CombatWorld, t: WildThing) -> void:
@@ -139,6 +178,23 @@ func shatter(w: CombatWorld, t: WildThing, v: Vector3, by: int) -> void:
 		b.pos = t.pos + t.turn.y * t.h * (k + 0.5) / pieces - Vector3(0, b.h * 0.5, 0)
 		map.add(b)
 		fling(w, b, v * w.rng.randf_range(0.6, 1.1) + Vector3(w.rng.randf_range(-3, 3), w.rng.randf_range(1, 5), w.rng.randf_range(-3, 3)), by)
+		rubble.append(b)
+		_sweep(w)
+
+
+## Broken rock does not pile up for ever: the oldest that lies still goes.
+func _sweep(w: CombatWorld) -> void:
+	var i := 0
+	while rubble.size() > MOST_RUBBLE and i < rubble.size():
+		var t := rubble[i]
+		if t.state == WildThing.S.GONE:
+			rubble.remove_at(i)
+		elif t.still():
+			rubble.remove_at(i)
+			map.remove(t)
+			w.emit("thing_gone", {"thing": t, "at": t.pos, "broken": false})
+		else:
+			i += 1
 
 
 # ================================================================ how they move
@@ -218,6 +274,7 @@ func _fly(w: CombatWorld, t: WildThing) -> void:
 			_rest(w, t)
 			return
 	if float(w.tick - t.since) * dt > FLIGHT:
+		t.pos.y = minf(t.pos.y, map.height(t.pos.x, t.pos.z) + under)     # not left in the air
 		_rest(w, t)
 		return
 	var speed := t.vel.length()
@@ -304,7 +361,7 @@ func blast(w: CombatWorld, p: Vector3, r: float, push: float, up: float, by: int
 			light(w, t, by)
 		if t.kind == WildThing.K.TOOTH:
 			if k > 0.35:
-				shatter(w, t, way * push * k, by)
+				_breaking.append([t, way * push * k, by])
 		elif t.kind == WildThing.K.TREE and k < 0.45:
 			if t.state == WildThing.S.STANDS and k > 0.12:
 				fell(w, t, way, by, 0.4 + 2.2 * k)

@@ -8,6 +8,7 @@ extends RefCounted
 
 const MIN_SHARE := 5.0
 const WET_FACTOR := 1.25          # a direct hit on somebody who is wet
+const WILD_REACH := 12.0          # m round the strike that a current goes in open water
 const LINE_S := 4.0               # s the wet line behind a ride (Ride) carries a current from puddle to puddle
 
 
@@ -90,6 +91,9 @@ static func discharge(w: CombatWorld, caster: ActorState, aim: Vector3, def: Dic
 			if out.hits.has(a.id) or a.health <= 0.0:
 				continue
 			var n := actor_surface_node(w, a)
+			# Out there the pool stands for every river and lake: a current reaches only so far through it.
+			if n == "pool" and w.wild != null and Vector2(a.pos.x - end.x, a.pos.z - end.z).length() > WILD_REACH:
+				continue
 			if n != "" and reached.has(n):
 				victims.append(a)
 		if not victims.is_empty():
@@ -142,7 +146,7 @@ static func surface_node_at(w: CombatWorld, p: Vector3) -> String:
 
 
 static func node_point(w: CombatWorld, n: String, fallback: Vector3) -> Vector3:
-	if n == "pool":
+	if n == "pool" and w.wild == null:
 		return Vector3((w.arena.pool_min.x + w.arena.pool_max.x) * 0.5, w.arena.pool_level, (w.arena.pool_min.y + w.arena.pool_max.y) * 0.5)
 	if n == "metal":
 		return Vector3((w.arena.metal_min.x + w.arena.metal_max.x) * 0.5, w.arena.metal_top, (w.arena.metal_min.y + w.arena.metal_max.y) * 0.5)
@@ -189,7 +193,7 @@ static func build_graph(w: CombatWorld) -> Dictionary:
 	# Pool and metal plate only connect if they actually touch (they don't in the lab layout).
 	var gap_x := maxf(w.arena.metal_min.x - w.arena.pool_max.x, w.arena.pool_min.x - w.arena.metal_max.x)
 	var gap_z := maxf(w.arena.metal_min.y - w.arena.pool_max.y, w.arena.pool_min.y - w.arena.metal_max.y)
-	if maxf(gap_x, gap_z) <= 0.05:
+	if maxf(gap_x, gap_z) <= 0.05 and w.wild == null:        # there is no plate out there
 		g["pool"].append("metal")
 		g["metal"].append("pool")
 	return g

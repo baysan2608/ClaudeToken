@@ -11,6 +11,7 @@ const LEVEL := 0.0               # of all open water
 const WADE := 0.95               # m: no deeper does anybody sink
 const STEEP := 1.25              # rise per metre up which nobody walks
 const CELL := 8.0                # m, of the grid by which things are found
+const WIDEST := 5.5              # m, the radius of the broadest thing there can be (the great tooth)
 const DEEPEST := -16.0
 const HOME := 120.0              # m round the start that are laid out by hand
 const NOBODY := Vector3(1.0e5, LEVEL, 1.0e5)      # where the nearest water is when there is none
@@ -32,6 +33,7 @@ var chunks := {}                 # Vector2i -> Chunk
 var things := {}                 # id -> WildThing: all that are there now
 var dirty := {}                  # Vector2i -> 1 stained, 2 of another shape: chunks that have changed since somebody looked (the view empties it)
 var moved: Array[WildThing] = []      # things that went up or down with the ground under them (the view empties it)
+var undercut: Array[WildThing] = []   # blocks the ground was dug away under: Wild lets them fall
 var _cells := {}                 # Vector2i -> Array[WildThing]
 var _last: Chunk = null
 var _next := 1                   # ids of things nobody grew (teeth)
@@ -223,6 +225,10 @@ func ground_kind(x: float, z: float) -> String:
 
 ## Calls f(ix, iz, height) for every sample within `reach` of p and writes down what it returns.
 func shape(p: Vector3, reach: float, f: Callable) -> void:
+	var on: Array[WildThing] = near(p, reach + 1.0)
+	var was_at := PackedFloat32Array()
+	for t in on:
+		was_at.append(height(t.pos.x, t.pos.z))
 	for iz in range(floori(p.z - reach), ceili(p.z + reach) + 1):
 		for ix in range(floori(p.x - reach), ceili(p.x + reach) + 1):
 			var c := chunk_of(ix, iz)
@@ -233,9 +239,23 @@ func shape(p: Vector3, reach: float, f: Callable) -> void:
 				c.h[i] = now
 				c.edited = true
 				dirty[c.key] = 2
-	for t in near(p, reach + 1.0):
-		if t.still() and t.kind != WildThing.K.TOOTH and t.kind != WildThing.K.BLOCK and (t.kind != WildThing.K.TREE or t.state == WildThing.S.STANDS):
-			t.pos.y = height(t.pos.x, t.pos.z) - (0.1 if t.kind == WildThing.K.TREE else 0.25 * t.size)
+	for i in on.size():
+		var t := on[i]
+		var now_at := height(t.pos.x, t.pos.z)
+		var by := now_at - was_at[i]
+		if absf(by) < 1e-4 or not t.still():
+			continue
+		if t.kind == WildThing.K.TOOTH and by > 0.0:
+			continue                              # buried a little deeper
+		if t.kind == WildThing.K.BLOCK and t.state == WildThing.S.STANDS:
+			# What lies on others stays with them; what stood on the ground falls into the hole.
+			if t.rests_on.is_empty() and t.pos.y > now_at + 0.35 and not undercut.has(t):
+				undercut.append(t)
+			continue
+		if t.kind == WildThing.K.TREE and t.state == WildThing.S.LIES and now_at < LEVEL:
+			continue                              # it floats
+		t.pos.y += by
+		if not moved.has(t):
 			moved.append(t)
 
 
@@ -297,6 +317,7 @@ func lift(t: WildThing) -> void:
 
 
 func settle(t: WildThing) -> void:
+	chunk_of(floori(t.pos.x), floori(t.pos.z))       # its own things come first, whenever the view made it
 	_enter(t)
 
 
@@ -323,7 +344,7 @@ func add(t: WildThing) -> void:
 	var c := chunk_of(floori(t.pos.x), floori(t.pos.z))
 	t.chunk = c.key
 	c.things.append(t)
-	_enter(t)
+	settle(t)
 
 
 func remove(t: WildThing) -> void:
@@ -336,12 +357,21 @@ func remove(t: WildThing) -> void:
 ## What stands or lies within r of p (measured on the ground, to its middle axis), in a stable order.
 func near(p: Vector3, r: float) -> Array[WildThing]:
 	var out: Array[WildThing] = []
+	_have(p.x - r, p.z - r, p.x + r, p.z + r)
 	for kz in range(floori((p.z - r) / CELL), floori((p.z + r) / CELL) + 1):
 		for kx in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
 			for t: WildThing in _cells.get(Vector2i(kx, kz), []):
 				if Vector2(t.pos.x - p.x, t.pos.z - p.z).length_squared() <= r * r:
 					out.append(t)
 	return out
+
+
+## Whatever is asked about a place is answered with everything that stands there, whether or not somebody (the view) made it before.
+func _have(x0: float, z0: float, x1: float, z1: float) -> void:
+	for kz in range(floori(z0 / CHUNK), floori(z1 / CHUNK) + 1):
+		for kx in range(floori(x0 / CHUNK), floori(x1 / CHUNK) + 1):
+			if not chunks.has(Vector2i(kx, kz)):
+				chunk_of(kx * CHUNK, kz * CHUNK)
 
 
 # ================================================================ what a court answers too
@@ -372,7 +402,7 @@ func circle_touches_pool(x: float, z: float, r: float) -> bool:
 
 
 func pool_centre() -> Vector3:
-	return Vector3(14.0, LEVEL, -84.0)
+	return Vector3(0.0, LEVEL, -72.0)        # the lake in the north
 
 
 func on_metal(_x: float, _z: float) -> bool:
@@ -388,12 +418,14 @@ func base_floor(x: float, z: float) -> float:
 
 func ground_height(x: float, z: float, from_y: float = INF, step: float = Sim.STEP_HEIGHT) -> float:
 	var g := base_floor(x, z)
-	var kx := floori(x / CELL)
-	var kz := floori(z / CELL)
-	for t: WildThing in _cells.get(Vector2i(kx, kz), []):
-		var top := t.pos.y + t.h
-		if t.kind != WildThing.K.TREE and top > g and top <= from_y + step and Vector2(t.pos.x - x, t.pos.z - z).length_squared() < t.r * t.r * 0.8:
-			g = top
+	_have(x - WIDEST, z - WIDEST, x + WIDEST, z + WIDEST)
+	for kz in range(floori((z - WIDEST) / CELL), floori((z + WIDEST) / CELL) + 1):
+		for kx in range(floori((x - WIDEST) / CELL), floori((x + WIDEST) / CELL) + 1):
+			for t: WildThing in _cells.get(Vector2i(kx, kz), []):
+				var top := t.pos.y + t.h
+				if t.kind != WildThing.K.TREE and top > g and top <= from_y + step and t.solid() \
+						and Vector2(t.pos.x - x, t.pos.z - z).length_squared() < t.r * t.r * 0.8:
+					g = top
 	return g
 
 
@@ -406,8 +438,10 @@ func surface_at(x: float, z: float, y: float) -> String:
 ## Things push like the walls of a court; so does ground that rises too steeply to be walked.
 func push_out(p: Vector3, r: float, h: float = Sim.ACTOR_HEIGHT, step: float = Sim.STEP_HEIGHT) -> Vector3:
 	var out := p
-	for kz in range(floori((p.z - 4.0) / CELL), floori((p.z + 4.0) / CELL) + 1):
-		for kx in range(floori((p.x - 4.0) / CELL), floori((p.x + 4.0) / CELL) + 1):
+	var pad := WIDEST + r
+	_have(p.x - pad, p.z - pad, p.x + pad, p.z + pad)
+	for kz in range(floori((p.z - pad) / CELL), floori((p.z + pad) / CELL) + 1):
+		for kx in range(floori((p.x - pad) / CELL), floori((p.x + pad) / CELL) + 1):
 			for t: WildThing in _cells.get(Vector2i(kx, kz), []):
 				if not t.solid() or t.pos.y + t.h <= out.y + step or t.pos.y >= out.y + h:
 					continue
@@ -430,10 +464,25 @@ func push_out(p: Vector3, r: float, h: float = Sim.ACTOR_HEIGHT, step: float = S
 	return out
 
 
-## Things only; the ground stops what flies by itself (ground_height).
+## Things and faces of rock: what flies into a cliff stops at it (ground one can walk stops it from below, ground_height).
 func segment_hit(a: Vector3, b: Vector3, radius: float = 0.0, floor_y: float = -INF) -> float:
 	var t := thing_hit(a, b, radius, floor_y)
-	return float(t.t) if not t.is_empty() else -1.0
+	var face := _face_hit(a, b, floor_y)
+	if t.is_empty():
+		return face
+	return minf(float(t.t), face) if face >= 0.0 else float(t.t)
+
+
+## How far along a to b (0 to 1) it runs into ground too steep to walk, -1 when it does not.
+func _face_hit(a: Vector3, b: Vector3, floor_y: float) -> float:
+	if height(a.x, a.z) > a.y:
+		return -1.0                  # in the ground already
+	var n := maxi(1, ceili(Vector2(b.x - a.x, b.z - a.z).length() / 0.5))
+	for i in range(1, n + 1):
+		var q := a.lerp(b, float(i) / n)
+		if height(q.x, q.z) > maxf(q.y, floor_y + 0.1) and rise(q.x, q.z).length() >= STEEP:
+			return maxf(0.001, float(i - 1) / n)       # never 0: that means it overlaps a side of something
+	return -1.0
 
 
 ## The first thing on the way from a to b: {t: 0 to 1, thing}, {} for none.
@@ -441,7 +490,8 @@ func thing_hit(a: Vector3, b: Vector3, radius: float = 0.0, floor_y: float = -IN
 	var best := {}
 	var d := Vector2(b.x - a.x, b.z - a.z)
 	var dd := d.length_squared()
-	var pad := radius + 4.0
+	var pad := radius + WIDEST
+	_have(minf(a.x, b.x) - pad, minf(a.z, b.z) - pad, maxf(a.x, b.x) + pad, maxf(a.z, b.z) + pad)
 	for kz in range(floori((minf(a.z, b.z) - pad) / CELL), floori((maxf(a.z, b.z) + pad) / CELL) + 1):
 		for kx in range(floori((minf(a.x, b.x) - pad) / CELL), floori((maxf(a.x, b.x) + pad) / CELL) + 1):
 			for t: WildThing in _cells.get(Vector2i(kx, kz), []):
@@ -494,7 +544,7 @@ func face_at(p: Vector3, dir: Vector3, reach: float) -> Dictionary:
 
 
 func _in_solid(p: Vector3, _but: int = -1) -> bool:
-	for t in near(p, 4.0):
+	for t in near(p, WIDEST):
 		if t.solid() and p.y > t.pos.y and p.y < t.pos.y + t.h and Vector2(p.x - t.pos.x, p.z - t.pos.z).length() < t.r:
 			return true
 	return false

@@ -834,3 +834,9 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | GS3 | | 0.15 s held down by 34 dB before the blow, never longer than 0.45 s | `test_every_great_form_is_heard_and_falls_silent` |
 | GS4 | | tremble 10-38 ms every 14 to 5 ticks; blow 90-360 ms by distance and power | not tried on a device |
 
+## The open land, second reading
+
+| What | Before | Now | Why |
+|---|---|---|---|
+| Rock line and peak | the last rows reached who it was aimed at first, so the peak never struck them | rows leave who stands within the peak's reach to the peak | 30 to 92 damage and the high throw go to the one it rises under |
+| Lightning in open water | every river and lake was one pool | a current reaches 12 m from the strike | nobody 500 m off is hit |

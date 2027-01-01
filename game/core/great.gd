@@ -40,8 +40,6 @@ const STORM_SPEED := 8.5
 const STORM_TURN := 50.0         # degrees/s after its master's aim
 const STORM_TAKES := 75          # things at once
 
-static var _next := 1
-
 var id := 0
 var element := 0
 var owner := 0
@@ -72,8 +70,8 @@ static func aim(w: CombatWorld, a: ActorState, dir: Vector3, pow01: float, free:
 
 static func launch(w: CombatWorld, a: ActorState, element_: int, pow01: float, at_: Vector3) -> Great:
 	var g := Great.new()
-	g.id = _next
-	_next += 1
+	g.id = w.wild.next_great
+	w.wild.next_great += 1
 	g.element = element_
 	g.owner = a.id
 	g.power = clampf(pow01, 0.0, 1.0)
@@ -107,12 +105,13 @@ func _of(v: Vector2) -> float:
 
 
 ## People within `r` of p (on the ground plane, and not more than `up` above it): once for each form, thrown along knock.call(actor, 0 to 1).
-func _people(w: CombatWorld, p: Vector3, r: float, up: float, damage: float, kind: String, knock: Callable) -> void:
+## Nobody within `spare_r` of `spare`.
+func _people(w: CombatWorld, p: Vector3, r: float, up: float, damage: float, kind: String, knock: Callable, spare := Vector3.ZERO, spare_r := 0.0) -> void:
 	for a in w.actors:
 		if a.id == owner or a.health <= 0.0 or hit.has(a.id):
 			continue
 		var d := Vector2(a.pos.x - p.x, a.pos.z - p.z).length()
-		if d > r or absf(a.pos.y - p.y) > up:
+		if d > r or absf(a.pos.y - p.y) > up or Vector2(a.pos.x - spare.x, a.pos.z - spare.z).length() < spare_r:
 			continue
 		hit[a.id] = w.tick
 		var k := 1.0 - 0.7 * d / r
@@ -133,7 +132,9 @@ func _earth_begins(far: float) -> void:
 
 func _earth(w: CombatWorld) -> bool:
 	var long: float = data.long
-	if data.peak == null:
+	if data.has("broke") and data.peak == null:
+		_peak_rises(w)                    # the tick after the ground broke, so that neither costs much
+	elif data.peak == null:
 		data.at = minf(long, float(data.at) + TEETH_SPEED * Sim.DT)
 		pos = from + dir * float(data.at)
 		pos.y = w.wild.map.height(pos.x, pos.z)
@@ -141,7 +142,7 @@ func _earth(w: CombatWorld) -> bool:
 			_row(w, float(data.next))
 			data.next = float(data.next) + lerpf(2.6, 4.4, float(data.next) / long)
 		if float(data.at) >= long:
-			_peak(w)
+			_peak_breaks(w)
 	return t < life
 
 
@@ -162,7 +163,7 @@ func _row(w: CombatWorld, s: float) -> void:
 	_heave(w, here, 2.6 + high * 0.35, 9.0 + 6.0 * k, 30.0)
 
 
-## What stands on the spot goes up.
+## What stands on the spot goes up. Who stands where the peak will come up is left for the peak.
 func _heave(w: CombatWorld, p: Vector3, r: float, up: float, damage: float) -> void:
 	for th in w.wild.map.near(p, r + 0.8):
 		if th.kind == WildThing.K.TOOTH or not th.still():
@@ -173,10 +174,10 @@ func _heave(w: CombatWorld, p: Vector3, r: float, up: float, damage: float) -> v
 		else:
 			w.wild.fling(w, th, out * 4.0 + dir * 3.0 + Vector3(0, up * clampf(1500.0 / th.mass, 0.4, 1.2), 0), owner)
 	_people(w, p, r + 0.5, 4.0, damage * (1.0 + power), "stone", func(a: ActorState, _k: float) -> Vector3:
-		return (a.pos - p).slide(Vector3.UP).normalized() * 3.5 + dir * 3.0 + Vector3(0, up * 0.95, 0))
+		return (a.pos - p).slide(Vector3.UP).normalized() * 3.5 + dir * 3.0 + Vector3(0, up * 0.95, 0), from + dir * float(data.long), _of(PEAK_REACH))
 
 
-func _peak(w: CombatWorld) -> void:
+func _peak_breaks(w: CombatWorld) -> void:
 	var p := from + dir * float(data.long)
 	p.y = w.wild.map.height(p.x, p.z)
 	at = p
@@ -186,6 +187,13 @@ func _peak(w: CombatWorld) -> void:
 	w.wild.blast(w, p, reach * 1.5, 13.0, 15.0, owner)
 	_people(w, p, reach, 9.0, 62.0 + 30.0 * power, "stone", func(a: ActorState, k: float) -> Vector3:
 		return (a.pos - p).slide(Vector3.UP).normalized() * (5.0 + 5.0 * k) + Vector3(0, 11.0 + 9.0 * k, 0))
+	data["broke"] = true
+	life = t + 1.6
+
+
+func _peak_rises(w: CombatWorld) -> void:
+	var p := at
+	var reach := _of(PEAK_REACH)
 	data.peak = w.wild.tooth(w, Vector2(p.x, p.z), height, Vector3.UP + dir * 0.12, owner)
 	data.teeth.append(data.peak)
 	for ring: Array in [[7, 0.30, 0.56, 0.42], [9, 0.62, 0.30, 0.75]]:
@@ -194,7 +202,6 @@ func _peak(w: CombatWorld) -> void:
 			var out := Vector3(cos(a), 0, sin(a))
 			var q := p + out * reach * float(ring[1])
 			data.teeth.append(w.wild.tooth(w, Vector2(q.x, q.z), height * float(ring[2]) * w.rng.randf_range(0.75, 1.15), Vector3.UP + out * float(ring[3]), owner))
-	life = t + 1.6
 	w.emit("great", {"id": id, "phase": "hit", "great": self, "element": element, "power": power, "at": p, "size": reach})
 
 
@@ -283,7 +290,6 @@ func _wave_takes(w: CombatWorld) -> void:
 		var wet := water_at(m)
 		if wet.x < 1.4:
 			continue
-		th.burnt = th.burnt
 		if th.kind == WildThing.K.TREE:
 			if wet.x > th.h * 0.30 or th.hp < 500.0:
 				if wet.x > th.h * 0.55:
@@ -360,10 +366,12 @@ func _sun(w: CombatWorld) -> bool:
 		if float(data.way) >= 1.0 or w.wild.map.height(pos.x, pos.z) > pos.y - size * 0.4:
 			_sun_bursts(w)
 		return true
+	if data.has("after"):
+		_sun_after(w)
 	data.hot = maxf(0.0, float(data.hot) - Sim.DT / COOLS)
 	if not data.water and w.tick % 6 == 0:
-		if w.wild.map.tone_at(at.x, at.z, WildMap.Tone.WET) > 0.6 and float(data.hot) > 0.12:
-			data.hot = 0.12                       # a wave has gone over it
+		if (w.wild.map.tone_at(at.x, at.z, WildMap.Tone.WET) > 0.6 or w.wild.map.in_pool(at.x, at.z)) and float(data.hot) > 0.12:
+			data.hot = 0.12                       # a wave has gone over it, or the water has broken in
 			w.emit("great", {"id": id, "phase": "quenched", "great": self, "at": at, "size": data.crater})
 		if float(data.hot) > 0.25:
 			for a in w.actors:
@@ -384,19 +392,30 @@ func _sun_bursts(w: CombatWorld) -> void:
 		p.y = WildMap.LEVEL
 		data.hot = 0.05
 	w.wild.map.crater(p, data.crater, data.deep)
-	w.wild.map.paint(p, reach * 0.62, WildMap.Tone.CHAR, 1.0, 0.55)
-	w.wild.map.paint(p, float(data.crater) * 1.4, WildMap.Tone.WET, -1.0)
-	w.wild.blast(w, p, reach, 17.0, 13.0, owner, not data.water)
+	data["after"] = 0
 	_people(w, p, reach, reach, 95.0, "fire", func(a: ActorState, k: float) -> Vector3:
 		return (a.pos - p).slide(Vector3.UP).normalized() * 17.0 * k + Vector3(0, 12.0 * k, 0))
 	pos = at
+	w.emit("great", {"id": id, "phase": "hit", "great": self, "element": element, "power": power, "at": p, "size": reach, "water": data.water})
+
+
+## What one tick would be too short for: first what stood there flies, then the ground is black and the ring round it burns.
+func _sun_after(w: CombatWorld) -> void:
+	var reach := _of(BURST)
+	var p := Vector3(at.x, WildMap.LEVEL if data.water else at.y, at.z)
+	data.after = int(data.after) + 1
+	if data.after == 1:
+		w.wild.blast(w, p, reach, 17.0, 13.0, owner, not data.water)
+		return
+	data.erase("after")
+	w.wild.map.paint(p, reach * 0.62, WildMap.Tone.CHAR, 1.0, 0.55)
+	w.wild.map.paint(p, float(data.crater) * 1.4, WildMap.Tone.WET, -1.0)
 	if not data.water:
 		var n := int(reach * 1.3)
 		for i in n:
 			var a := TAU * i / n
 			var r := reach * w.rng.randf_range(0.55, 0.95)
 			w.wild.kindle(w, p + Vector3(cos(a) * r, 0, sin(a) * r), 1.2, owner)
-	w.emit("great", {"id": id, "phase": "hit", "great": self, "element": element, "power": power, "at": p, "size": reach, "water": data.water})
 
 
 # ================================================================ air
@@ -510,7 +529,8 @@ func _storm_turns(w: CombatWorld) -> void:
 		th.pos = Vector3(pos.x + cos(th.angle) * th.ring, y, pos.z + sin(th.angle) * th.ring)
 		th.vel = (th.pos - was) / Sim.DT
 		var s := th.spin.length()
-		th.turn = (Basis(th.spin / s, s * Sim.DT) * th.turn).orthonormalized()
+		if s > 0.01:
+			th.turn = (Basis(th.spin / s, s * Sim.DT) * th.turn).orthonormalized()
 
 
 func _storm_pulls(w: CombatWorld) -> void:
