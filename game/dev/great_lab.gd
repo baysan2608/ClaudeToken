@@ -2,9 +2,9 @@ extends SceneTree
 ## The great forms with nothing of the game but the land, the rules and the lens that films them: starts in a few seconds (wild_stills.gd shows the
 ## real game).
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 800x370 -s res://dev/great_lab.gd -- --out=/abs/dir --element=0..3
-##   [--gather=2.6] [--at=1,2.5,3.6] s after the button went down [--quality=0] [--theme=dusk|morning|storm] [--stand=x,z] [--yaw=deg]
+##   [--gather=2.6, 0: nothing but the land] [--at=1,2.5,3.6] s after the button went down [--quality=0] [--theme=dusk|morning|storm] [--stand=x,z] [--yaw=deg]
 ##   [--free="x,y,z>x,y,z@fov;..."] lenses that stay where they are (both y over the ground under the lens), each draws
-##   every moment from 0.5 s on [--bare] no land is drawn, only what the form is made of
+##   every moment from 0.5 s on [--bare] no land is drawn, only what the form is made of  [--hide=things,grass,...] WildView's parts
 
 var out := "/tmp/great"
 
@@ -85,6 +85,14 @@ func _run() -> void:
 		for n: Node3D in wild.get_children():
 			if not (n is GreatFx or n is WildPuffs or n is WildBits or n is WildSparks or n is WildFires):
 				n.visible = false
+	for part in _arg("hide", "").split(",", false):
+		if part == "land":
+			for n in wild.get_children():
+				if n is MeshInstance3D and not (n is GreatFx):
+					n.visible = false
+		else:
+			(wild.get(part) as Node3D).visible = false
+			(wild.get(part) as Node3D).position.y = -9000.0
 	var at := _arg("at", "1,2.5,3.6,5").split_floats(",")
 	var hold := int(float(_arg("gather", "2.6")) * 60.0)
 	var it := ActorIntent.new()
@@ -100,7 +108,7 @@ func _run() -> void:
 		while owed >= 1.0:
 			owed -= 1.0
 			tick += 1
-			it.great_pressed = tick == 1
+			it.great_pressed = tick == 1 and hold > 0
 			it.great_held = tick <= hold
 			w.step({me.id: it})
 			wild.handle(w.take_events())
@@ -127,7 +135,12 @@ func _run() -> void:
 				root.disable_3d = true
 				var nm := "%s%s_%.1f.png" % [["earth", "water", "fire", "air"][me.element], "" if i == 0 else str(i), at[next]]
 				img.save_png(out.path_join(nm))
-				print("[lab] %s: %d draws, %d k primitives; %d puffs room, pace %.2f, dim %.2f; at %d ms, drawn in %d" % [nm, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, int(wild.puffs.room() * 100.0), rig.film.pace, rig.film.dim, t1 - t0, Time.get_ticks_msec() - t1])
+				var rid := root.get_viewport_rid()
+				var n := []
+				for what in [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW]:
+					n.append(RenderingServer.viewport_get_render_info(rid, what, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
+					n.append(RenderingServer.viewport_get_render_info(rid, what, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1000)
+				print("[lab] %s: %d draws, %d k primitives, and %d, %d k for shadows; %d puffs room, pace %.2f, dim %.2f; at %d ms, drawn in %d" % [nm, n[0], n[1], n[2], n[3],
+					int(wild.puffs.room() * 100.0), rig.film.pace, rig.film.dim, t1 - t0, Time.get_ticks_msec() - t1])
 			next += 1
 	OS.kill(OS.get_process_id())

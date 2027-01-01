@@ -69,6 +69,7 @@ const DASHES: Array[String] = ["air_dash", "air_dash_back", "air_dash_l", "air_d
 const DASH_YAW: Array[float] = [0.0, PI, PI * 0.5, -PI * 0.5]
 const DASH_ALOFT := 0.5               # pace of a dash out of a leap: the clip lands at 0.20 s, there he flies on
 const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air"]
+const GREATS: Array[String] = ["great_earth", "great_water", "great_fire", "great_air"]
 const RIDE_BANK: Array[float] = [0.24, 0.42, 0.40, 0.42]     # rad into the curve at most, by element (Earth stands on something flat) ...
 const RIDE_BANK_AT := 10.5            # m/s2 across at which that is reached
 const GLIDE_BANK := deg_to_rad(18.0)
@@ -1375,6 +1376,11 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_play("deflect", _key(K.DEFLECT, _hit_serial), 1.0, 0.03, 0.02)
 			else:
 				_play(_guard_clip, K.GUARD, 1.0, 0.08)
+		"great" when has_clip(GREATS[inst.element]):      # in the open land: gathered as long as they like, then let loose
+			if ph == P.STARTUP or ph == P.CHARGE:
+				_play(GREATS[inst.element] + "_hold", hold, 1.0, 0.26)
+			else:
+				_play(GREATS[inst.element], strike, 1.0, 0.07)
 		"earth_attack" when inst.data.has("shove") and has_clip("wall_send"):
 			if ph == P.STARTUP:
 				_play_aligned("wall_send", key, su - inst.total, true)

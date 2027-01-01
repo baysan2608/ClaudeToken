@@ -149,6 +149,7 @@ SPEC_ORDER = [
     *(f"{c}_{e}" for e in ("earth", "water", "fire", "air") for c in ("strafe_l", "strafe_r", "walk", "walk_back")),
     *(f"{c}_{e}" for e in ("earth", "water", "fire", "air") for c in ("start", "stop", "cut", "turn_l", "turn_r")),
     "air_dash_l", "air_dash_r", "air_dash_back", "rest", "rest_mason", "rest_warden", "bow",
+    *(f"great_{e}{p}" for e in ("earth", "water", "fire", "air") for p in ("_hold", "")),
 ]
 
 

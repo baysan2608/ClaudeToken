@@ -929,5 +929,61 @@
     "contact": null,
     "notes": "Two who are about to fight greet each other: the free foot is lifted in beside the other, the trunk goes down out of the hips, the hands slide down the thighs, the look goes to the floor; up again, the head last. Starts in rest, ends upright with the feet together.",
     "frames": 60
+  },
+  "great_earth_hold": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "As if under the whole ground: knees and back carry it, the hands come up inch by inch and sink again.",
+    "frames": 48
+  },
+  "great_earth": {
+    "duration": 1.1,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "One foot comes up high and stamps, both palms with it; then the hands tear upwards what runs away under the ground. Contact = the foot (0.23 s).",
+    "frames": 33
+  },
+  "great_water_hold": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "One arm draws up what the other presses down, a whole circle each, the back swings between them.",
+    "frames": 48
+  },
+  "great_water": {
+    "duration": 1.1,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "Down behind them with both arms, then the whole body rises and throws it forward and up, as one throws open a gate. Contact = the palms go through the front (0.23 s).",
+    "frames": 33
+  },
+  "great_fire_hold": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Upright, the back bent open, both arms straight up under the heat and the face turned to it; the weight of it makes them sink and rise.",
+    "frames": 48
+  },
+  "great_fire": {
+    "duration": 1.1,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "It is swung back over the head once more and then hurled down with everything from the rear heel up. Contact = it leaves the hands (0.23 s).",
+    "frames": 33
+  },
+  "great_air_hold": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "One arm stirs the sky over the head in a wide circle, the other lies out on the wind, and the whole body goes round after them on the toes.",
+    "frames": 48
+  },
+  "great_air": {
+    "duration": 1.1,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "A last half turn winds it up, then both arms fly open and it is free. Contact = the palms part (0.23 s).",
+    "frames": 33
   }
 }

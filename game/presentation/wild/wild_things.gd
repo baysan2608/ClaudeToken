@@ -11,9 +11,12 @@ const SECTORS := 8
 const RISE := 26                 # ticks a tooth takes to come out of the ground
 const FADE := 3.0                # m over which one level of detail goes over into the next
 ## By tier: m to which the finest model is drawn, then the middle one.
-const TREES := [Vector2(9, 46), Vector2(14, 62), Vector2(20, 84)]
+const TREES := [Vector2(6, 24), Vector2(10, 38), Vector2(15, 54)]
 const ROCKS := [Vector2(14, 110), Vector2(22, 170), Vector2(32, 240)]
 const TEETH := [Vector2(34, 900), Vector2(55, 900), Vector2(85, 900)]
+## Trees throw the shadow of a plainer model: m to which it is the middle one, then the plainest, as far as there are shadows.
+const SHADES := [Vector2(0, 64), Vector2(9, 100), Vector2(15, 170)]
+const SHADE := 16                # sector of what is there for its shadow only
 const NAMES: Array[String] = ["tree", "boulder", "block", "tooth"]
 const KINDS := [WildSeeds.TREES, WildSeeds.BOULDERS, WildSeeds.BLOCKS, Wild.TOOTH_KINDS]
 
@@ -22,6 +25,7 @@ var _view: WildView
 var _quality := 1
 var _meshes := {}                # kind * 100 + variant * 10 + level -> Mesh
 var _mats := {}                  # kind * 10 + level -> ShaderMaterial
+var _shade: ShaderMaterial       # trees that are only there for their shadow
 var _packs := {}                 # Vector2i -> PackedFloat32Array
 var _dirty := {}                 # Vector2i -> true
 var _at := Vector3(INF, 0, 0)
@@ -48,6 +52,7 @@ func setup(view: WildView, shared: Dictionary) -> void:
 					"stone_detail": WildView.tex(set_name + "_detail", "drywall_detail"), "soil_color": WildView.tex("soil_color", "yard_color"),
 					"beds": 0.0 if kind == 2 else 1.0, "raw": 1.0 if kind == 3 else 0.0})
 			_mats[kind * 10 + level] = m
+	_shade = view.material("wild_leaf", shared, {"albedo_tex": WildView.tex("foliage"), "through": Vector3.ZERO, "wind": view._theme.wind})
 
 
 func _load() -> void:
@@ -186,6 +191,7 @@ func look(eye: Vector3, _dt: float) -> void:
 func say(nm: String, v: Variant) -> void:
 	for m: ShaderMaterial in _mats.values():
 		m.set_shader_parameter(nm, v)
+	_shade.set_shader_parameter(nm, v)
 	for mi: MultiMeshInstance3D in _live.values():
 		(mi.material_override as ShaderMaterial).set_shader_parameter(nm, v)
 
@@ -224,6 +230,7 @@ func _deal(list: Array[PackedFloat32Array], eye: Vector3, q: int) -> void:
 	var heaps := {}
 	var reach := [TREES[q], ROCKS[q], ROCKS[q], TEETH[q]]
 	var far: float = WildView.CHUNKS[q]
+	var shade: Vector2 = SHADES[q]
 	const M := FADE + MOVE + 1.0
 	for p in list:
 		for i in range(0, p.size(), STRIDE):
@@ -244,8 +251,11 @@ func _deal(list: Array[PackedFloat32Array], eye: Vector3, q: int) -> void:
 				_heap(heaps, Vector2i(mesh, 0), one)
 			if d > r.x - M and d < r.y + M:
 				_heap(heaps, Vector2i(mesh + 1, sector), one)
-			if kind == 0 and d > r.y - M:
-				_heap(heaps, Vector2i(mesh + 2, sector), one)
+			if kind == 0:
+				if d > r.y - M:
+					_heap(heaps, Vector2i(mesh + 2, sector), one)
+				if d < shade.y:
+					_heap(heaps, Vector2i(mesh + (1 if d < shade.x else 2), SHADE if d < 30.0 else SHADE + 1 + sector), one)
 	var out := {}
 	for k: Vector2i in heaps:
 		var h: Array = heaps[k]
@@ -273,7 +283,7 @@ func _take() -> void:
 	for k: Vector2i in _dealt:
 		var mi: MultiMeshInstance3D = _nodes.get(k)
 		if mi == null:
-			mi = _node(k.x)
+			mi = _node(k.x, k.y >= SHADE)
 			_nodes[k] = mi
 		_fill(mi, _dealt[k][0])
 		mi.custom_aabb = _dealt[k][1]
@@ -281,15 +291,15 @@ func _take() -> void:
 	_dealt = {}
 
 
-func _node(mesh: int) -> MultiMeshInstance3D:
+func _node(mesh: int, shade := false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = _meshes[mesh]
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	mi.material_override = _mats[mesh / 100 * 10 + mesh % 10]
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mesh % 10 == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.material_override = _shade if shade else _mats[mesh / 100 * 10 + mesh % 10]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shade else (GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mesh < 100 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 	add_child(mi)
 	return mi
 
@@ -329,6 +339,7 @@ func _show_live(eye: Vector3, tick: int) -> void:
 		var mi: MultiMeshInstance3D = _live.get(m)
 		if mi == null:
 			mi = _node(m)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			mi.material_override = (_mats[m / 100 * 10 + m % 10] as ShaderMaterial).duplicate()
 			(mi.material_override as ShaderMaterial).set_shader_parameter("fades", Vector2(0, 9000))
 			_view.mats.append(mi.material_override)
@@ -339,7 +350,7 @@ func _show_live(eye: Vector3, tick: int) -> void:
 
 
 func _live_one(heaps: Dictionary, t: WildThing, x: Transform3D, eye: Vector3) -> void:
-	var m := t.kind * 100 + t.variant * 10 + int(x.origin.distance_to(eye) > ([22.0, 30.0, 20.0, 70.0][t.kind] as float))
+	var m := t.kind * 100 + t.variant * 10 + int(x.origin.distance_to(eye) > ([13.0, 30.0, 20.0, 70.0][t.kind] as float))
 	if not heaps.has(m):
 		heaps[m] = PackedFloat32Array()
 	_write(heaps[m], t, x)
