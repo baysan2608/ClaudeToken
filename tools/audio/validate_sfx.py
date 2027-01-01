@@ -47,6 +47,8 @@ ON_CONTACT = {
     "stone_impact", "stone_impact_small", "stone_impact_heavy", "lava_splat", "lightning_strike", "lightning_redirect", "spark",
     "hit_light", "hit_heavy", "hit_stone", "hit_water", "hit_ice", "hit_fire", "hit_air", "hit_bolt", "block", "deflect", "perfect_deflect",
     "guard_break", "knockdown", "body_slam", "near_miss", "full_earth", "full_water", "full_fire", "full_air",
+    "great_full", "great_loose_earth", "great_loose_water", "great_loose_air", "great_tooth", "great_earth_peak", "great_wave_break",
+    "great_sun_burst", "great_tree_crack", "great_tree_fall", "great_rock_thud", "great_ruin_collapse", "great_big_splash",
 }
 SLAMS = {"wall_raise": (120.0, 150.0)}          # half of the peak not before, nor after
 
@@ -116,6 +118,8 @@ def analyse(path: Path, entry: dict | None):
                 out["fail"].append(f"RMS jump {jump:.1f} dB across seam ({ms} ms windows, p{pct:.0f} of all positions)")
     else:
         limit = 3.2 if path.stem in RINGS_OUT else 1.5   # long rubble, splash and pour tails; synth_sfx.py caps each sound individually
+        if path.stem.startswith("great_"):      # the great forms take their time (synth_sfx.py caps each one)
+            limit = 5.8
         if out["dur"] > limit + 1e-6:
             out["fail"].append(f"one-shot longer than {limit} s")
         if path.stem.startswith("element_") and out["dur"] >= 0.35:

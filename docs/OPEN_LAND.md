@@ -27,3 +27,10 @@ the four **great forms** are let loose there. The courts stay what they are; not
 | `thud` (at, k 0.05 to 2, thing, wet), `splash` (at, k), `wave_breaks` (at, k, dir) | |
 
 While a form lives the view reads it: `Great.pos, dir, side, size, height, t, life, data` (each form's `data` is written down over its code).
+
+## How it is heard and felt
+
+`audio/great_cues.gd`: loops are worked out from the world every tick (gathering, the running line, wave, sun, storm, fires), blows come from the
+events, crowds of teeth, thuds and breakers are thinned to the strongest. 0.15 s of near silence (`AudioBuses.set_hush`) before each form is let
+loose and before the peak and the sun strike. `match/great_feel.gd`: tremble while gathering, one long pulse at the blow (weaker further off),
+rumble near wave and storm. Ambience `wild*` (`AmbiencePlaces`), music: the quiet bed, and `great` (all the drums) while a form lives.

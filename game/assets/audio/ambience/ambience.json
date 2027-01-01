@@ -36,6 +36,15 @@
    "centroid_hz": 4332,
    "kib": 235
   },
+  "wild_wind": {
+   "loop": true,
+   "samples": 1499400,
+   "channels": 2,
+   "lufs": -31.0,
+   "peak_db": -16.8,
+   "centroid_hz": 375,
+   "kib": 250
+  },
   "kiln_night": {
    "loop": true,
    "samples": 1631700,
@@ -116,6 +125,15 @@
    "peak_db": -13.0,
    "centroid_hz": 946,
    "kib": 75
+  },
+  "river": {
+   "loop": true,
+   "samples": 396900,
+   "channels": 1,
+   "lufs": -27.0,
+   "peak_db": -13.7,
+   "centroid_hz": 911,
+   "kib": 56
   },
   "thunder_1": {
    "loop": false,
@@ -278,6 +296,24 @@
    "peak_db": -22.5,
    "centroid_hz": 2653,
    "kib": 7
+  },
+  "swell_1": {
+   "loop": false,
+   "samples": 242550,
+   "channels": 2,
+   "lufs": -29.0,
+   "peak_db": -17.2,
+   "centroid_hz": 1212,
+   "kib": 40
+  },
+  "swell_2": {
+   "loop": false,
+   "samples": 286650,
+   "channels": 2,
+   "lufs": -29.0,
+   "peak_db": -17.0,
+   "centroid_hz": 1210,
+   "kib": 47
   }
  }
 }

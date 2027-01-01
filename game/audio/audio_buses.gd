@@ -5,6 +5,7 @@ extends RefCounted
 ##   Master     hard limiter at -1 dBFS (safety for stacked impacts)
 ##     Music    low-health low-pass (off unless needed)
 ##     SFX      one light, short stone-court reverb shared by every world sound
+##     (Music, SFX and Ambience end in a plain gain, for the silence before a great blow)
 ##     UI       interface and reward sounds, never processed
 ##     Ambience low-health low-pass (off unless needed)
 
@@ -13,6 +14,8 @@ const SFX := &"SFX"
 const UI := &"UI"
 const AMBIENCE := &"Ambience"
 const ALL: Array[StringName] = [MUSIC, SFX, UI, AMBIENCE]
+
+const HUSHED: Array[StringName] = [MUSIC, SFX, AMBIENCE]
 
 const OPEN_HZ := 18000.0
 const MUFFLED_HZ := 2600.0
@@ -52,6 +55,10 @@ static func ensure() -> void:
 			lp.cutoff_hz = OPEN_HZ
 			AudioServer.add_bus_effect(bus, lp)
 			AudioServer.set_bus_effect_enabled(bus, AudioServer.get_bus_effect_count(bus) - 1, false)
+	for nm: StringName in HUSHED:
+		var bus := AudioServer.get_bus_index(nm)
+		if _effect(bus, "AudioEffectAmplify") == null:
+			AudioServer.add_bus_effect(bus, AudioEffectAmplify.new())
 
 
 static func _effect(bus: int, type: String) -> AudioEffect:
@@ -85,3 +92,14 @@ static func set_muffle(amount: float) -> void:
 				continue
 			AudioServer.set_bus_effect_enabled(bus, i, a > 0.02)
 			lp.cutoff_hz = OPEN_HZ * pow(MUFFLED_HZ / OPEN_HZ, a)
+
+
+## Everything in the world down by this much (0 = as it is); the sliders are not touched.
+static func set_hush(db: float) -> void:
+	for nm: StringName in HUSHED:
+		var bus := AudioServer.get_bus_index(nm)
+		if bus < 0:
+			continue
+		var amp := _effect(bus, "AudioEffectAmplify") as AudioEffectAmplify
+		if amp != null:
+			amp.volume_db = db

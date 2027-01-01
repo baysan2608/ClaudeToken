@@ -394,11 +394,59 @@ def bird(k):
     return (0.4 * x + 1.6 * S.filt(np.convolve(x, ir, "full")[:n], "lp", 3200, 1) * np.linspace(1, 0, n) ** 0.7)[None]
 
 
+# ------------------------------------------------------------------ the open land
+
+
+def wild_wind():
+    """Wide wind over grass: nothing to stop it, so it is broad and low, and it swells and falls away again. The grass answers
+    with a dry sift that rises a moment after the wind does."""
+    r = rng("wild_wind")
+    n = ns(34.0)
+    x = np.arange(n) / n
+    swell = 0.5 + 0.28 * np.sin(TAU * 2 * x + 0.9) + 0.16 * np.sin(TAU * 5 * x + 2.6) + 0.06 * np.sin(TAU * 13 * x)
+    out = np.zeros((2, n))
+    for ch in range(2):
+        g = np.clip(np.roll(swell, ch * ns(1.1)), 0, 1)
+        low = S.snoise(r, n, S.mprod(S.m_pow(-0.7), S.m_bp(70, 420, 2))) * S.loop_mod(r, n, 0.3, 0.3)
+        wide = S.tv_loop(S.snoise(r, n, S.m_bp(150, 1600)), "bp", 330 * 2 ** (1.2 * (g - 0.5)), 0.7, block=256)
+        grass = S.snoise(r, n, S.m_bp(3000, 8500)) * S.loop_mod(r, n, 7.0, 0.8)
+        out[ch] = low * (0.5 + 0.7 * g) + 0.9 * S.norm_std(wide) * (0.2 + g ** 1.8) + 0.12 * grass * np.roll(g, ns(0.4)) ** 2.5
+    return out
+
+
+def swell(k):
+    """A gust that comes a long way over the open ground: it builds, bows the grass and goes on."""
+    r = rng(f"swell{k}")
+    n = ns((5.5, 6.5)[k])
+    u = np.arange(n) / n
+    p = (0.5, 0.4)[k]
+    env = np.where(u < p, np.sin(0.5 * np.pi * u / p) ** 2, np.cos(0.5 * np.pi * (u - p) / (1 - p)) ** 2)
+    side = u if k == 0 else 1 - u
+    out = []
+    for ch in range(2):
+        a = S.tv_biquad(r.standard_normal(n), "bp", 170 * 2 ** (1.4 * env), 0.8)
+        grass = S.filt(r.standard_normal(n), "bp", (2500, 8000)) * np.exp(0.5 * np.clip(S.fnoise(r, n, hi=14), -2, 2))
+        w = np.cos(side * np.pi / 2) if ch == 0 else np.sin(side * np.pi / 2)
+        out.append((S.norm_std(a) + 0.14 * S.norm_std(grass) * env) * env ** 1.5 * (0.5 + 0.5 * w))
+    return np.stack(out)
+
+
+def river():
+    """A river going by: a broad steady rush with the chatter of water over stones."""
+    r, L = rng("river"), 9.0
+    n = ns(L)
+    rush = S.snoise(r, n, S.mprod(S.m_pow(-0.4), S.m_bp(250, 2600))) * S.loop_mod(r, n, 5, 0.25)
+    bub = S._bubbles(r, n, S.strat(r, 700, L), 380, 1600, 0.005, 0.02, 0.6, 0.6, wrap=True)
+    glug = S._bubbles(r, n, S.strat(r, 40, L), 160, 360, 0.02, 0.05, 0.4, 1.0, wrap=True)
+    return eq((0.55 * rush + 0.8 * bub + 0.45 * glug)[None], bells=[(3000, -4.0, 0.8)], high_db=-10.0, high_hz=4500.0)
+
+
 # name -> (render, loop, loudness, quality). Loudness: see docs/AUDIO.md, "The air".
 BEDS = {"wind_court": (wind_court, True, -31.0, 0.0), "air_cistern": (air_cistern, True, -32.0, 0.0), "rain_bed": (rain_bed, True, -29.0, 1.0),
-        "dusk_life": (dusk_life, True, -40.0, 0.0), "kiln_night": (kiln_night, True, -31.5, 0.0), "crickets": (crickets, True, -45.0, 0.0)}
+        "dusk_life": (dusk_life, True, -40.0, 0.0), "wild_wind": (wild_wind, True, -31.0, 0.0), "kiln_night": (kiln_night, True, -31.5, 0.0), "crickets": (crickets, True, -45.0, 0.0)}
 PLACES = {"spout": (spout, True, -24.0, 1.0), "gutter": (gutter, True, -25.0, 1.0), "lapping": (lapping, True, -27.0, 0.0),
-          "flame": (flame, True, -30.0, 0.0), "fire_mouth": (fire_mouth, True, -28.0, 0.0), "banner": (banner, True, -28.0, 0.0), "wheel": (wheel, True, -27.0, 0.0)}
+          "flame": (flame, True, -30.0, 0.0), "fire_mouth": (fire_mouth, True, -28.0, 0.0), "banner": (banner, True, -28.0, 0.0), "wheel": (wheel, True, -27.0, 0.0),
+          "river": (river, True, -27.0, 0.0)}
 EVENTS = {}
 for _k in range(3):
     EVENTS[f"thunder_{_k + 1}"] = ((lambda k=_k: thunder(k)), False, -27.0, 0.0)
@@ -408,6 +456,8 @@ for _k in range(5):
     EVENTS[f"drip_{_k + 1}"] = ((lambda k=_k: drip(k)), False, -30.0, 1.0)
 for _k in range(4):
     EVENTS[f"bird_{_k + 1}"] = ((lambda k=_k: bird(k)), False, -32.0, 1.0)
+for _k in range(2):
+    EVENTS[f"swell_{_k + 1}"] = ((lambda k=_k: swell(k)), False, -29.0, 0.0)
 ALL = {**BEDS, **PLACES, **EVENTS}
 
 

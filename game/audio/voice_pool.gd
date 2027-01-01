@@ -16,6 +16,9 @@ const ROLLOFF := 0.6            # beyond it, this fraction of inverse distance (
 const WARN_NEAR_M := 4.0
 const WARN_DB_PER_M := 0.3      # warnings lose 2.4 dB at 12 m ...
 const WARN_MAX_LOSS_DB := 6.0   # ... and never more than this
+const GRAND_NEAR_M := 10.0        # the great forms are let loose sixty metres off: they barely fade ...
+const GRAND_DB_PER_M := 0.11
+const GRAND_MAX_LOSS_DB := 7.0    # ... and never more than this
 const PAN_COMP_DB := 3.0        # the engine's stereo pan law puts a centred source 3 dB down in each speaker
 const MAX_DB := 6.0
 const STACK_PRIORITY := 75      # hits, parries, strikes: when several start together ...
@@ -84,14 +87,16 @@ func _make_player() -> AudioStreamPlayer3D:
 
 
 ## Loss in dB (0 or negative) for a source `d` metres from the listener.
-static func distance_db(d: float, warning: bool = false) -> float:
+static func distance_db(d: float, warning: bool = false, grand: bool = false) -> float:
+	if grand:
+		return -minf(maxf(d - GRAND_NEAR_M, 0.0) * GRAND_DB_PER_M, GRAND_MAX_LOSS_DB)
 	if warning:
 		return -minf(maxf(d - WARN_NEAR_M, 0.0) * WARN_DB_PER_M, WARN_MAX_LOSS_DB)
 	return -ROLLOFF * linear_to_db(maxf(d, NEAR_M) / NEAR_M)
 
 
-func _level(pos: Vector3, vol_db: float, warning: bool) -> float:
-	return vol_db + distance_db(pos.distance_to(listener_pos), warning)
+func _level(pos: Vector3, vol_db: float, warning: bool, grand: bool = false) -> float:
+	return vol_db + distance_db(pos.distance_to(listener_pos), warning, grand)
 
 
 ## Returns the player used, or null when the request was dropped.
@@ -132,7 +137,7 @@ func play(stream: AudioStream, group: String, cap: int, priority: int, pos: Vect
 	target.priority = priority
 	var p := target.player
 	p.stream = stream
-	p.volume_db = _level(pos, vol_db, warning) + PAN_COMP_DB
+	p.volume_db = _level(pos, vol_db, warning, group.begins_with("great_")) + PAN_COMP_DB
 	if priority >= STACK_PRIORITY and not warning:
 		p.volume_db -= _stack_trim()
 	p.pitch_scale = pitch
@@ -163,7 +168,7 @@ func loop(key: Variant, nm: String, stream: AudioStream, priority: int, on: bool
 		return
 	if stream == null:
 		return
-	var level := _level(pos, vol_db, warning)
+	var level := _level(pos, vol_db, warning, nm.begins_with("great_"))
 	var margin := WARN_SWAP_MARGIN_DB if warning else SWAP_MARGIN_DB
 	if l == null or not l.on or l.name != nm or l.warning != warning:
 		var same := 0

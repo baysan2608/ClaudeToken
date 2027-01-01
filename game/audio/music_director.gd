@@ -5,7 +5,8 @@ extends Node
 ## (MusicIntensity): they enter on a beat of the music itself and leave slowly. Every section somebody else may carry the
 ## tune, so an evening of duels does not repeat one minute. One-shot stingers play on top and big impacts duck it.
 ##
-## States: title, menu, fight, tense (the deciding round), victory, defeat (after a duel), credits.
+## States: title, menu, fight, tense (the deciding round), victory, defeat (after a duel), credits, quiet (alone), great (a great form is abroad
+## in the open land: the big drums swell).
 
 const SYNC_S := 0.5              # how often, at least, the song clock is read from the driver (and before every beat)
 const HEADROOM_DB := -7.0        # the score sits under hits and well under warnings
@@ -27,7 +28,7 @@ const TENSE_FLOOR := 0.74        # the deciding round never falls below this int
 const STORM_FLOOR := 0.24
 const THIN_CHANCE := 0.3         # a section that begins without its pulse
 const THIN_BARS := 4
-const STATES: Array[String] = ["title", "menu", "fight", "tense", "victory", "defeat", "credits", "quiet"]
+const STATES: Array[String] = ["title", "menu", "fight", "tense", "victory", "defeat", "credits", "quiet", "great"]
 
 var intensity := MusicIntensity.new()
 var decks: Array[MusicDeck] = []
@@ -411,6 +412,12 @@ func _targets() -> void:
 		"title":
 			_wanted[MusicSets.BED] = 1.0
 			_wanted[MusicSets.LEAD] = 1.0
+			return
+		"great":                      # every drum there is, until the form has spent itself
+			_wanted[MusicSets.BED] = 1.0
+			_wanted[MusicSets.PULSE] = 0.85
+			_wanted[MusicSets.DRUMS] = 1.0
+			_wanted[MusicSets.TENSION] = 0.8
 			return
 		"quiet":                      # alone in a court: the bed, under the place itself
 			_wanted[MusicSets.BED] = 0.45

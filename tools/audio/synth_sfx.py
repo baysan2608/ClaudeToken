@@ -2680,6 +2680,391 @@ def lantern_chain(r):
 
 
 # ---------------------------------------------------------------------------
+# THE GREAT FORMS and the open land (docs/OPEN_LAND.md): a cinema sound, huge and deep. The blows are saturated low thuds (a phone hears
+# their harmonics), a crack on top and a long tail; the loops are periodic and grow in the game by level and pitch.
+# ---------------------------------------------------------------------------
+
+
+def _great(name, vol, voices, notes, loop=False, variants=1, max_dur=1.5, priority=82, crest=11.0, fade_out=None):
+    return sfx(name, "great", vol, voices, notes, variants=variants, loop=loop, max_dur=max_dur, priority=priority, crest=crest,
+               fade_out=fade_out, trim=-55.0)
+
+
+def _sub(r, f0, f1, tau_f, tau_a, drive=3.5, att=0.003):
+    """The weight of a great blow: a falling sine driven hard."""
+    return thump(0.2, vr(r, f0, 0.08), vr(r, f1, 0.08), tau_f, tau_a, att=att, drive=drive)
+
+
+def _rumble(r, n, lo, hi, pts, rough=6.0, depth=0.5):
+    """A low roll along a written contour of (time s, level) knots, uneven."""
+    x = fnoise(r, n, lo=lo, hi=hi) * np.exp(depth * np.clip(fnoise(r, n, hi=rough), -2.5, 2.5))
+    return norm_std(x) * curve(n, pts)
+
+
+def _cracks(r, n, at, count, spread, kg_lo, kg_hi, snap=0.8):
+    """Rock that tears: big knocks with a hard dry snap each, crowded after `at`."""
+    out = np.zeros(n)
+    for k in range(count):
+        tt = at + (0.0 if k == 0 else spread * r.random() ** 1.6)
+        g = 1.0 if k == 0 else r.uniform(0.25, 0.8)
+        add_at(out, knock(r, r.uniform(kg_lo, kg_hi), hard=1.6, dead=0.7), ns(tt), g, check=False)
+        add_at(out, burst(r, 0.05, lo=900, hi=9000, att=0.0002, tau=r.uniform(0.004, 0.012)), ns(tt), snap * g, check=False)
+    return out
+
+
+def _fall_of_stones(r, n, t0, t1, count, kg_lo=0.05, kg_hi=30.0):
+    times = t0 + (t1 - t0) * np.sort(r.random(count)) ** 1.8
+    fade = np.clip((t1 - tarr(n)) / max(t1 - t0, 0.1), 0, 1) ** 0.7
+    return rattle(r, n, times, kg_lo, kg_hi) * fade
+
+
+# --- gathering: a loop per element for as long as the button is held --------------------------------------------------------------------
+
+
+@_great("great_gather_earth_loop", -15, 1, "Gathering, earth: the ground grinding deep under the feet, stones chattering (loop 3.0 s).",
+        loop=True, priority=80)
+def great_gather_earth_loop(r):
+    L = 3.0
+    n = ns(L)
+    deep = warm(snoise(r, n, m_bp(38, 130)) * loop_mod(r, n, 5, 0.5), 3.0)
+    grind_ = scrape(r, n, 26, 110, 700, wrap=True)
+    split = np.zeros(n)
+    for tt in strat(r, 7, L):
+        add_at(split, knock(r, r.uniform(25, 90), dead=0.8), ns(tt), r.uniform(0.4, 1.0), True, check=False)
+        add_at(split, thump(0.2, 95, 45, 0.03, 0.09, drive=2.5), ns(tt), 0.7, True)
+    peb = rattle(r, n, r.uniform(0, L, 90), 0.02, 1.0, wrap=True)
+    return warm(mixn(n, (deep, 0.9), (norm_std(grind_), 0.55), (split, 1.4), (peb, 0.5)), 1.5)
+
+
+@_great("great_gather_water_loop", -15, 1, "Gathering, water: a whole river drawn up, heavy swells and boiling bubbles (loop 3.0 s).",
+        loop=True, priority=80)
+def great_gather_water_loop(r):
+    L = 3.0
+    n = ns(L)
+    swell_ = 0.65 + 0.35 * lfo(n, 4, 0.5)
+    deep = warm(snoise(r, n, m_bp(55, 220)) * swell_ * loop_mod(r, n, 4, 0.3), 2.2)
+    body = snoise(r, n, m_bp(220, 900)) * loop_mod(r, n, 9, 0.45) * swell_
+    spray_ = snoise(r, n, m_bp(2000, 7000)) * swell_ ** 3
+    bub = bubbles(r, n, r.uniform(0, L, 480), 1.5, 14.0, wrap=True)
+    glug = bubbles(r, n, strat(r, 24, L), 9.0, 30.0, loud=0.3, wrap=True)
+    return mixn(n, (deep, 0.8), (body, 0.55), (spray_, 0.16), (norm_std(bub), 0.55), (norm_std(glug), 0.45))
+
+
+@_great("great_gather_fire_loop", -14, 2, "The sun that hangs: a furnace the size of a house, a deep beating hum and spitting flame "
+        "(loop 3.0 s). Gathered, and carried along while it falls.", loop=True, priority=84)
+def great_gather_fire_loop(r):
+    L = 3.0
+    n = ns(L)
+    t = np.arange(n) / SR
+    hum = np.zeros(n)
+    for f, a in ((48.0, 1.0), (50.0, 0.8), (73.0, 0.5), (97.0, 0.35)):       # whole cycles in the loop: the pairs beat
+        hum += a * np.sin(TWO_PI * round(f * L) / L * t + r.uniform(0, 6))
+    hum = warm(hum * (0.85 + 0.15 * lfo(n, 6)), 2.6)
+    roar = flame(r, n, wrap=True, depth=0.5, low=55.0)
+    sear = snoise(r, n, m_bp(3000, 9000)) * flicker(r, n, 0.6, wrap=True) ** 2
+    sp = snaps(r, n, np.sort(r.uniform(0, L, 40)), wrap=True)
+    return warm(mixn(n, (hum, 0.6), (norm_std(roar), 0.75), (sear, 0.10), (sp, 1.0)), 1.3)
+
+
+@_great("great_gather_air_loop", -15, 1, "Gathering, air: the whole sky wound round, a hollow moan going faster (loop 3.0 s).",
+        loop=True, priority=80)
+def great_gather_air_loop(r):
+    L = 3.0
+    n = ns(L)
+    spin = 0.5 + 0.5 * lfo(n, 9)
+    wind = vortices(r, n, 11.0 * (1.0 + 0.45 * lfo(n, 9, 0.5)), [0.012, 0.007, 0.004], wrap=True)
+    deep = warm(snoise(r, n, m_bp(60, 180)) * (0.6 + 0.4 * lfo(n, 9, 1.8)), 2.2)
+    moan = tv_loop(snoise(r, n, m_bp(120, 1800)), "bp", 340 * 2 ** (0.5 * lfo(n, 3, 0.2)), 6.0)
+    return mixn(n, (norm_std(wind) * (0.45 + 0.55 * spin), 0.85), (deep, 0.55), (norm_std(moan), 0.4))
+
+
+@_great("great_full", -12, 1, "Everything is gathered: one deep toll, a drum and a bronze that hang in the air.", max_dur=2.0,
+        priority=86, crest=13.0, fade_out=0.4)
+def great_full(r):
+    n = ns(2.0)
+    bronze = modal([110, 164.8, 221, 293.7, 440], [1.0, 0.7, 0.55, 0.35, 0.18], [0.55, 0.45, 0.35, 0.25, 0.18], dur=1.9)
+    return reverb(r, mixn(n, (_sub(r, 120, 55, 0.05, 0.22, 2.6), 1.0), (bronze, 0.5), (burst(r, 0.1, lo=200, hi=1600, tau=0.03), 0.35)), 0.9, 0.2)
+
+
+# --- let loose -------------------------------------------------------------------------------------------------------------------------
+
+
+@_great("great_loose_earth", -9, 1, "The earth is let loose: a double stamp, the ground splits and runs away.", max_dur=2.4,
+        priority=92, crest=9.0, fade_out=0.35)
+def great_loose_earth(r):
+    n = ns(2.4)
+    stamp = mixn(n, (_sub(r, 130, 36, 0.05, 0.28), 1.0))
+    place(stamp, _sub(r, 110, 34, 0.04, 0.22), 0.11, 0.7, check=False)
+    split = _cracks(r, n, 0.004, 22, 0.55, 15, 140)
+    roll = _rumble(r, n, 55, 420, [(0, 0.3), (0.12, 1.0), (0.9, 0.45), (2.4, 0.0)])
+    return reverb(r, warm(mixn(n, (stamp, 1.2), (split, 0.75), (roll, 0.28), (_fall_of_stones(r, n, 0.2, 2.0, 60), 0.3)), 1.5), 0.8, 0.16)
+
+
+@_great("great_loose_water", -9, 1, "The wave is let loose: a wall of water stands up and starts to run.", max_dur=2.8, priority=92,
+        crest=10.0, fade_out=0.5)
+def great_loose_water(r):
+    n = ns(2.8)
+    head = mixn(n, (_sub(r, 100, 38, 0.07, 0.3, 2.8), 1.0), (slap(r, 0.6, size=3.2, bright=0.8), 0.9))
+    rise = _rumble(r, n, 90, 1800, [(0, 0.45), (0.45, 1.0), (1.3, 0.6), (2.8, 0.0)], rough=11)
+    foam = _rumble(r, n, 1500, 8000, [(0, 0.1), (0.6, 1.0), (1.6, 0.45), (2.8, 0.0)], rough=20)
+    bub = bubbles(r, n, r.uniform(0.05, 2.2, 320), 3.0, 24.0)
+    return reverb(r, mixn(n, (head, 1.0), (rise, 0.34), (foam, 0.09), (norm_std(bub), 0.08)), 0.8, 0.14)
+
+
+@_great("great_sun_fall", -10, 1, "The sun is thrown down: a rush of fire and torn air that rises in pitch and level until it strikes "
+        "(about 1.6 s).", max_dur=1.9, priority=92, crest=10.0, fade_out=0.12)
+def great_sun_fall(r):
+    d = 1.75
+    n = ns(d)
+    up = curve(n, [(0, 0.22), (0.5, 0.30), (1.1, 0.55), (1.6, 1.0), (1.75, 0.9)])
+    f = curve(n, [(0, 220), (1.0, 500), (1.75, 2600)], log=True)
+    rush = norm_std(tv_biquad(white(r, n), "bp", f, 0.9))
+    howl = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 130), (1.75, 620)], log=True), 7.0))
+    roar = norm_std(flame(r, n, depth=0.45, low=60.0))
+    scream = harm_osc(curve(n, [(0, 90), (1.75, 420)], log=True), 18, 1.1) * up ** 2
+    start = _sub(r, 90, 45, 0.05, 0.14, 2.4)
+    return warm(mixn(n, (rush * up ** 1.5, 0.7), (howl * up, 0.3), (roar * up, 0.55), (norm_std(scream), 0.16), (start, 1.2)), 1.3)
+
+
+@_great("great_loose_air", -10, 1, "The storm is let loose: the air opens with a deep clap and climbs away howling.", max_dur=2.8,
+        priority=92, crest=10.0, fade_out=0.6)
+def great_loose_air(r):
+    n = ns(2.8)
+    clap = mixn(n, (_sub(r, 95, 34, 0.06, 0.32, 2.6), 1.0), (burst(r, 0.2, lo=150, hi=2500, att=0.001, tau=0.07), 0.7))
+    env = curve(n, [(0, 0.5), (0.35, 1.0), (1.4, 0.7), (2.8, 0.0)])
+    howl = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 180), (0.7, 900), (2.8, 420)], log=True), 3.5)) * env
+    body = _rumble(r, n, 90, 1200, [(0, 0.4), (0.3, 1.0), (2.8, 0.0)], rough=9)
+    return reverb(r, mixn(n, (clap, 1.0), (howl, 0.3), (body, 0.3), (leaves(r, n, r.uniform(0.1, 2.0, 40)), 0.25)), 0.9, 0.16)
+
+
+# --- earth: the teeth and the peak ------------------------------------------------------------------------------------------------------
+
+
+@_great("great_earth_run_loop", -13, 2, "Rock breaking through the ground in a running line: rumble and hard cracks (loop 1.5 s).",
+        loop=True, priority=88, crest=11.0)
+def great_earth_run_loop(r):
+    L = 1.5
+    n = ns(L)
+    deep = warm(snoise(r, n, m_bp(42, 160)) * loop_mod(r, n, 9, 0.5), 3.0)
+    mid = scrape(r, n, 45, 160, 1100, wrap=True)
+    hit = np.zeros(n)
+    for tt in strat(r, 14, L):
+        a = r.uniform(0.45, 1.0)
+        add_at(hit, thump(0.15, 140, 52, 0.018, 0.05, drive=2.8), ns(tt), a, True)
+        add_at(hit, knock(r, r.uniform(10, 60), hard=1.5), ns(tt), a, True, check=False)
+        add_at(hit, burst(r, 0.02, lo=1200, hi=8000, att=0.0002, tau=0.004), ns(tt), 0.55 * a, True, check=False)
+    return warm(mixn(n, (deep, 0.8), (norm_std(mid), 0.4), (hit, 1.3), (rattle(r, n, r.uniform(0, L, 110), 0.02, 3.0, wrap=True), 0.5)), 1.4)
+
+
+@_great("great_tooth", -13, 3, "One tooth of rock breaks out of the ground: crack, thud, grit.", variants=3, max_dur=0.9, priority=83,
+        crest=12.0, fade_out=0.12)
+def great_tooth(r):
+    n = ns(0.9)
+    return mixn(n, (_sub(r, 150, 50, 0.02, 0.09, 3.0), 0.9), (_cracks(r, n, 0.001, 6, 0.09, vr(r, 30, 0.5), 80), 0.9),
+                (_rumble(r, n, 120, 1400, [(0, 0.8), (0.06, 1.0), (0.9, 0.0)], rough=18), 0.22), (_fall_of_stones(r, n, 0.1, 0.75, 16), 0.35))
+
+
+@_great("great_earth_peak", -7.5, 1, "The peak bursts out: a sub blow, rock tearing apart, debris raining down for seconds.",
+        max_dur=4.6, priority=98, crest=9.0, fade_out=0.9)
+def great_earth_peak(r):
+    n = ns(4.6)
+    blow = mixn(n, (_sub(r, 150, 27, 0.09, 0.6, 4.0), 1.0))
+    place(blow, _sub(r, 100, 30, 0.06, 0.4, 3.5), 0.13, 0.75, check=False)
+    place(blow, _sub(r, 80, 28, 0.05, 0.3, 3.0), 0.55, 0.4, check=False)
+    tear = scrape(r, n, 60, 250, 2400) * curve(n, [(0, 0.9), (0.15, 1.0), (1.0, 0.35), (1.7, 0.0), (4.6, 0.0)])
+    split = _cracks(r, n, 0.002, 40, 1.1, 20, 260, snap=1.0)
+    roll = _rumble(r, n, 45, 320, [(0, 0.7), (0.3, 1.0), (1.8, 0.45), (3.0, 0.22), (4.6, 0.0)], rough=5)
+    rain = _fall_of_stones(r, n, 0.45, 4.2, 260, 0.05, 45.0)
+    thuds = np.zeros(n)
+    for tt in (0.95, 1.35, 1.6, 2.15, 2.7, 3.3):
+        add_at(thuds, _sub(r, 120, 45, 0.02, 0.09, 2.5), ns(vr(r, tt, 0.05) + r.uniform(-0.08, 0.08)), r.uniform(0.3, 0.7) * (1.0 - tt / 5), check=False)
+    x = mixn(n, (blow, 1.6), (split, 0.8), (norm_std(tear), 0.20), (roll, 0.30), (rain, 0.55), (thuds, 0.8))
+    return reverb(r, warm(x, 1.6), 1.2, 0.16)
+
+
+# --- water: the wave ---------------------------------------------------------------------------------------------------------------------
+
+
+@_great("great_wave_loop", -11, 2, "The wave as high as a house: a churning roar with sheets of water slapping over (loop 3.0 s).",
+        loop=True, priority=90, crest=11.0)
+def great_wave_loop(r):
+    L = 3.0
+    n = ns(L)
+    deep = warm(snoise(r, n, m_bp(45, 190)) * loop_mod(r, n, 3, 0.35), 2.8)
+    roar = snoise(r, n, mprod(m_bp(160, 2400), m_pow(-0.3))) * loop_mod(r, n, 7, 0.35) * (0.82 + 0.18 * lfo(n, 4, 1.0))
+    foam = snoise(r, n, m_bp(2200, 8500)) * loop_mod(r, n, 16, 0.45)
+    sl = np.zeros(n)
+    for tt in strat(r, 9, L):
+        add_at(sl, slap(r, 0.35, size=r.uniform(1.6, 3.0), bright=0.7), ns(tt), r.uniform(0.3, 0.8), True, check=False)
+    bub = bubbles(r, n, r.uniform(0, L, 420), 2.0, 20.0, wrap=True)
+    return mixn(n, (deep, 0.7), (roar, 0.8), (foam, 0.16), (sl, 0.4), (norm_std(bub), 0.3))
+
+
+@_great("great_wave_break", -8, 2, "The wave strikes a height and breaks: a thunderclap of water, then tons of spray falling back.",
+        max_dur=3.6, priority=95, crest=9.5, fade_out=0.8)
+def great_wave_break(r):
+    n = ns(3.6)
+    head = mixn(n, (_sub(r, 130, 32, 0.07, 0.36, 3.2), 1.0), (slap(r, 0.8, size=3.6, bright=1.1), 1.3))
+    place(head, slap(r, 0.5, size=2.0), 0.12, 0.6, check=False)
+    fall = _rumble(r, n, 300, 4000, [(0, 1.0), (0.4, 0.8), (1.4, 0.3), (3.6, 0.0)], rough=14)
+    rain = _rumble(r, n, 2500, 9000, [(0, 0.2), (0.7, 1.0), (1.8, 0.4), (3.6, 0.0)], rough=30)
+    dr = drops(r, n, np.sort(r.uniform(0.6, 3.1, 90)))
+    return reverb(r, mixn(n, (head, 1.0), (fall, 0.33), (rain, 0.11), (dr, 0.3), (norm_std(bubbles(r, n, r.uniform(0.05, 2.0, 260), 3, 22)), 0.07)), 1.0, 0.15)
+
+
+# --- fire: the burst ---------------------------------------------------------------------------------------------------------------------
+
+
+@_great("great_sun_burst", -7, 1, "The sun strikes: a white-hot crack, the floor drops out in a sub boom, then thunder rolls away "
+        "for five seconds.", max_dur=5.8, priority=99, crest=8.5, fade_out=1.4)
+def great_sun_burst(r):
+    n = ns(5.8)
+    crack = mixn(n, (burst(r, 0.12, lo=1800, att=0.0001, tau=0.018), 1.0), (click(r, 0.0015, lo=5000), 1.0),
+                 (burst(r, 0.3, lo=500, hi=5000, att=0.0005, tau=0.08), 0.8))
+    drop = _sub(r, 170, 24, 0.16, 0.85, 4.5)
+    bloom = norm_std(flame(r, n, depth=0.5, low=50.0)) * curve(n, [(0, 0.6), (0.08, 1.0), (0.9, 0.35), (2.2, 0.06), (5.8, 0.0)])
+    roll = _rumble(r, n, 40, 260, [(0, 0.6), (0.25, 0.9), (0.8, 0.4), (1.25, 0.85), (1.9, 0.35), (2.5, 0.6), (3.4, 0.25), (4.0, 0.35), (5.8, 0.0)],
+                   rough=5, depth=0.55)
+    sky = _rumble(r, n, 200, 900, [(0, 0.8), (0.9, 0.3), (1.35, 0.6), (2.6, 0.2), (5.8, 0.0)], rough=9)
+    x = mixn(n, (crack, 0.9), (drop, 1.9), (bloom, 0.5), (roll, 0.55), (sky, 0.16), (snaps(r, n, np.sort(r.uniform(0.3, 4.0, 70))), 0.5))
+    return reverb(r, warm(x, 1.5), 1.4, 0.18)
+
+
+@_great("great_quench", -12, 1, "Water over the melt: a great roar of steam that thins away.", max_dur=2.8, priority=86, fade_out=0.6)
+def great_quench(r):
+    n = ns(2.8)
+    hiss = _rumble(r, n, 1400, 9000, [(0, 0.7), (0.15, 1.0), (1.0, 0.45), (2.8, 0.0)], rough=18)
+    body = _rumble(r, n, 200, 1200, [(0, 1.0), (0.5, 0.5), (2.8, 0.0)], rough=9)
+    return mixn(n, (hiss, 0.6), (body, 0.45), (_sub(r, 90, 45, 0.04, 0.15, 2.2), 1.0), (snaps(r, n, np.sort(r.uniform(0.0, 1.8, 40))), 0.6))
+
+
+# --- air: the storm -----------------------------------------------------------------------------------------------------------------------
+
+
+@_great("great_storm_low_loop", -12, 2, "The storm's foot: a freight-train roar with things knocking about in it (loop 3.0 s).",
+        loop=True, priority=90, crest=11.0)
+def great_storm_low_loop(r):
+    L = 3.0
+    n = ns(L)
+    turn = 0.75 + 0.25 * lfo(n, 5)
+    deep = warm(snoise(r, n, m_bp(45, 170)) * loop_mod(r, n, 6, 0.4) * turn, 2.8)
+    mid = snoise(r, n, mprod(m_bp(150, 900), m_pow(-0.4))) * loop_mod(r, n, 9, 0.4) * turn
+    knk = np.zeros(n)
+    for tt in strat(r, 11, L):
+        add_at(knk, knock(r, r.uniform(3, 40), dead=1.3), ns(tt), r.uniform(0.3, 0.9), True, check=False)
+    return mixn(n, (deep, 0.85), (mid, 0.75), (knk, 0.7))
+
+
+@_great("great_storm_high_loop", -15, 2, "High in the storm: several howling voices that rise and fall against each other (loop 3.0 s).",
+        loop=True, priority=86, crest=11.0)
+def great_storm_high_loop(r):
+    L = 3.0
+    n = ns(L)
+    out = np.zeros(n)
+    for f, c, ph, q, g in ((430, 2, 0.0, 9.0, 1.0), (640, 3, 2.1, 8.0, 0.75), (1150, 2, 4.0, 6.0, 0.45), (250, 1, 1.0, 7.0, 0.8)):
+        swing = 2 ** (0.42 * lfo(n, c, ph))
+        out += g * norm_std(tv_loop(snoise(r, n, m_bp(100, 5000)), "bp", f * swing, q)) * (0.55 + 0.45 * lfo(n, c, ph - 0.4))
+    air = snoise(r, n, m_bp(2500, 7000)) * loop_mod(r, n, 8, 0.5)
+    return mixn(n, (norm_std(out), 1.0), (air, 0.18), (leaves(r, n, r.uniform(0, L, 26), wrap=True), 0.6))
+
+
+@_great("great_storm_end", -11, 1, "The storm comes apart: the howl sinks away and what it carried comes down.", max_dur=3.6,
+        priority=88, fade_out=0.8)
+def great_storm_end(r):
+    n = ns(3.6)
+    env = curve(n, [(0, 0.9), (0.3, 1.0), (1.6, 0.35), (3.6, 0.0)])
+    howl = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 700), (3.6, 110)], log=True), 4.0)) * env
+    body = _rumble(r, n, 80, 800, [(0, 1.0), (1.2, 0.35), (3.6, 0.0)], rough=8)
+    thuds = np.zeros(n)
+    for tt in (0.5, 0.82, 1.05, 1.5, 1.95, 2.6):
+        add_at(thuds, _sub(r, 130, 48, 0.02, 0.08, 2.5), ns(tt + r.uniform(-0.08, 0.08)), r.uniform(0.35, 0.85), check=False)
+    return reverb(r, mixn(n, (howl, 0.5), (body, 0.4), (thuds, 0.8), (_fall_of_stones(r, n, 0.3, 2.9, 90, 0.05, 20.0), 0.45)), 0.9, 0.15)
+
+
+# --- the land itself ------------------------------------------------------------------------------------------------------------------------
+
+
+@_great("great_tree_crack", -13, 2, "A trunk gives way: sharp wooden cracks, then a long groan as it goes over.", max_dur=1.6,
+        priority=70, crest=13.0, fade_out=0.3)
+def great_tree_crack(r):
+    n = ns(1.6)
+    snap = np.zeros(n)
+    for tt, a in ((0.0, 1.0), (0.05, 0.6), (0.13, 0.75), (0.31, 0.4), (0.62, 0.3)):
+        f = r.uniform(230, 420)
+        add_at(snap, modal([f, f * 2.3, f * 3.9, f * 6.1], [1.0, 0.7, 0.45, 0.25], [0.030, 0.018, 0.010, 0.006]), ns(tt), a, check=False)
+        add_at(snap, burst(r, 0.04, lo=1200, hi=9000, att=0.0002, tau=0.006), ns(tt), 0.8 * a, check=False)
+    rate = curve(n, [(0, 30), (0.7, 55), (1.6, 110)])
+    pulses = (np.diff(np.floor(np.cumsum(rate) / SR), prepend=0) > 0) * r.uniform(0.5, 1.0, n)
+    creak = tv_biquad(pulses, "bp", curve(n, [(0, 520), (1.6, 300)], log=True), 9.0)
+    creak = norm_std(creak) * curve(n, [(0, 0.0), (0.25, 0.7), (1.1, 1.0), (1.6, 0.0)])
+    return mixn(n, (snap, 1.0), (creak, 0.14), (leaves(r, n, np.sort(r.uniform(0.3, 1.45, 30))), 0.25))
+
+
+@_great("great_tree_fall", -11, 3, "A great tree comes down: the trunk strikes, branches break, the crown thrashes and settles.",
+        variants=2, max_dur=2.4, priority=78, crest=10.5, fade_out=0.5)
+def great_tree_fall(r):
+    n = ns(2.4)
+    brk = np.zeros(n)
+    for tt in np.sort(r.random(24)) ** 2 * 0.55:
+        f = r.uniform(260, 900)
+        add_at(brk, modal([f, f * 2.4, f * 4.2], [1.0, 0.6, 0.3], [0.016, 0.009, 0.005]), ns(tt), r.uniform(0.2, 0.8), check=False)
+        add_at(brk, burst(r, 0.02, lo=1500, hi=9000, att=0.0002, tau=0.004), ns(tt), r.uniform(0.2, 0.7), check=False)
+    crown = _rumble(r, n, 1600, 8000, [(0, 0.7), (0.1, 1.0), (0.7, 0.4), (2.4, 0.0)], rough=28)
+    thrash = leaves(r, n, np.sort(r.random(90)) ** 1.5 * 1.8)
+    trunk = mixn(n, (_sub(r, 140, 42, 0.03, 0.18, 3.2), 1.0), (burst(r, 0.2, lo=100, hi=900, att=0.001, tau=0.06), 0.7))
+    place(trunk, _sub(r, 100, 45, 0.03, 0.1, 2.5), vr(r, 0.3, 0.3), 0.45, check=False)
+    return reverb(r, mixn(n, (trunk, 1.1), (brk, 0.6), (crown, 0.16), (thrash, 0.4)), 0.7, 0.12)
+
+
+@_great("great_rock_thud", -11, 3, "Tons of rock meet the ground: a deep thud, stone on stone, grit.", variants=3, max_dur=1.6,
+        priority=80, crest=10.0, fade_out=0.3)
+def great_rock_thud(r):
+    n = ns(1.6)
+    return reverb(r, mixn(n, (_sub(r, 125, 34, 0.035, 0.22, 3.5), 1.2), (_cracks(r, n, 0.001, 7, 0.14, vr(r, 80, 0.4), 220, snap=0.5), 0.75),
+                          (_rumble(r, n, 70, 700, [(0, 1.0), (0.2, 0.6), (1.6, 0.0)], rough=14), 0.25),
+                          (_fall_of_stones(r, n, 0.1, 1.2, 36, 0.05, 6.0), 0.35)), 0.6, 0.12)
+
+
+@_great("great_ruin_collapse", -10, 2, "Masonry comes down: block after block thuds and clatters into a heap, dust hissing after.",
+        max_dur=3.8, priority=84, crest=9.0, fade_out=0.8)
+def great_ruin_collapse(r):
+    n = ns(3.8)
+    heap = np.zeros(n)
+    for k in range(20):
+        tt = 0.0 if k == 0 else 2.2 * r.random() ** 1.3
+        a = 1.0 if k == 0 else r.uniform(0.3, 0.9) * (1.0 - tt / 3.0)
+        add_at(heap, _sub(r, r.uniform(100, 160), r.uniform(36, 55), 0.02, 0.09, 3.0), ns(tt), a, check=False)
+        add_at(heap, knock(r, r.uniform(40, 200), hard=1.3, dead=0.9), ns(tt), a, check=False)
+        add_at(heap, burst(r, 0.05, lo=600, hi=6000, att=0.0003, tau=0.012), ns(tt), 0.5 * a, check=False)
+    roll = _rumble(r, n, 55, 360, [(0, 0.8), (0.4, 1.0), (1.8, 0.4), (3.8, 0.0)], rough=7)
+    dust = _rumble(r, n, 1800, 7000, [(0, 0.1), (0.8, 1.0), (2.0, 0.5), (3.8, 0.0)], rough=6, depth=0.2)
+    return reverb(r, mixn(n, (heap, 1.0), (roll, 0.3), (dust, 0.05), (_fall_of_stones(r, n, 0.1, 3.0, 150, 0.1, 30.0), 0.5)), 0.9, 0.14)
+
+
+@_great("great_big_splash", -12, 2, "Something huge lands in the water: a deep gulp, a column of water and its long fall back.",
+        max_dur=2.8, priority=76, crest=11.0, fade_out=0.6)
+def great_big_splash(r):
+    n = ns(2.8)
+    head = mixn(n, (_sub(r, 110, 40, 0.05, 0.2, 2.5), 0.8), (slap(r, 0.6, size=2.6), 1.0), (dsine(3260 / 48, 0.12, g=0.5), 0.7))
+    back = _rumble(r, n, 700, 6000, [(0, 0.1), (0.45, 0.2), (0.75, 1.0), (1.5, 0.35), (2.8, 0.0)], rough=22)
+    return mixn(n, (head, 1.0), (back, 0.22), (drops(r, n, np.sort(r.uniform(0.6, 2.4, 50))), 0.35),
+                (norm_std(bubbles(r, n, r.uniform(0.03, 1.4, 160), 3, 26)), 0.11))
+
+
+@_great("great_wildfire_loop", -18, 2, "Land on fire: a broad low roar, many trees and grass crackling and popping (loop 3.0 s).",
+        loop=True, priority=60, crest=13.0)
+def great_wildfire_loop(r):
+    L = 3.0
+    n = ns(L)
+    roar = flame(r, n, wrap=True, depth=0.5, low=80.0) + 0.6 * snoise(r, n, m_bp(90, 500)) * loop_mod(r, n, 2, 0.4)
+    sp = snaps(r, n, np.sort(r.uniform(0, L, 130)), wrap=True)
+    pops = np.zeros(n)
+    for tt in strat(r, 7, L):
+        add_at(pops, modal([r.uniform(180, 340), r.uniform(600, 900)], [1.0, 0.5], [0.02, 0.01]), ns(tt), r.uniform(0.3, 1.0), True)
+    return mixn(n, (norm_std(roar), 0.7), (sp, 1.6), (pops, 0.6))
+
+
+# ---------------------------------------------------------------------------
 # MIX: the one place where relative playback levels are balanced
 # (K-weighted loudest-100 ms, before 3D attenuation and bus volume)
 # ---------------------------------------------------------------------------
@@ -2720,12 +3105,19 @@ MIX = {
     "ui_tap": -27.0, "ui_select": -22.0, "ui_back": -24.0, "element_earth": -21.0, "element_water": -21.0,
     "element_fire": -21.0, "element_air": -21.0, "unlock": -16.0, "tick": -22.0, "challenge_fail": -19.0,
     "vane_creak": -26.0, "chime": -27.0, "hollow_step": -21.0, "stump_hum": -29.0, "find_open": -20.0,
+    # the great forms and the open land: their blows are the loudest things in the game
+    "great_gather_earth_loop": -15.0, "great_gather_water_loop": -15.5, "great_gather_fire_loop": -14.0, "great_gather_air_loop": -15.0,
+    "great_full": -11.0, "great_loose_earth": -8.5, "great_loose_water": -8.5, "great_sun_fall": -10.0, "great_loose_air": -9.5,
+    "great_earth_run_loop": -12.0, "great_tooth": -13.0, "great_earth_peak": -7.0, "great_wave_loop": -11.0, "great_wave_break": -8.0,
+    "great_sun_burst": -7.0, "great_quench": -13.0, "great_storm_low_loop": -12.0, "great_storm_high_loop": -15.0, "great_storm_end": -11.0,
+    "great_tree_crack": -14.0, "great_tree_fall": -11.5, "great_rock_thud": -11.0, "great_ruin_collapse": -10.0, "great_big_splash": -12.0,
+    "great_wildfire_loop": -18.0,
     # small things in the walls: under every blow
     "clay_knock": -27.0, "clay_burst_small": -23.0, "clay_burst_large": -20.5, "wood_clatter": -25.0, "lantern_chain": -28.0,
 }
 
 PRIORITY = {"cue": 100, "combat": 80, "ui": 90, "lightning": 70, "earth": 60, "fire": 60, "water": 55,
-            "thermal": 50, "air": 45, "movement": 20, "ambience": 10}
+            "thermal": 50, "air": 45, "great": 82, "movement": 20, "ambience": 10}
 FEEDBACK = {"hit_light": 90, "hit_heavy": 92, "block": 90, "deflect": 95, "perfect_deflect": 96,
             "guard_break": 96, "knockdown": 94, "control_lost": 85, "whoosh_light": 40, "whoosh_heavy": 45,
             "cloth": 15, "stone_tumble": 30, "clay_knock": 14, "clay_burst_small": 28, "clay_burst_large": 30, "wood_clatter": 16, "lantern_chain": 14, "near_miss": 88, "body_slam": 91, "hit_stone": 74, "hit_water": 74, "hit_ice": 74, "hit_fire": 74, "hit_air": 74, "hit_bolt": 74, "lightning_strike": 85, "fire_release": 75, "stone_clash": 78}

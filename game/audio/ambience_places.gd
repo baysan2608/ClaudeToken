@@ -56,6 +56,30 @@ const COURTS := {
 			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true, "flash": true},
 		},
 	},
+	"wild": {      # the open land at dusk: wide wind over grass, a river when one is near
+		"beds": {"wild_wind": 0.0, "dusk_life": -7.0},
+		"places": [{"file": "river", "at": Vector3.ZERO, "db": 2.0, "unit": 9.0, "river": true}],
+		"events": {
+			"bird": {"files": ["bird_1", "bird_2", "bird_3", "bird_4"], "every": [16.0, 45.0], "db": -9.0, "wide": true},
+			"gust": {"files": ["swell_1", "swell_2"], "every": [11.0, 26.0], "db": 1.0, "wide": true},
+		},
+	},
+	"wild_morning": {     # birds far off by day
+		"beds": {"wild_wind": 0.0},
+		"places": [{"file": "river", "at": Vector3.ZERO, "db": 2.0, "unit": 9.0, "river": true}],
+		"events": {
+			"bird": {"files": ["bird_1", "bird_2", "bird_3", "bird_4"], "every": [3.0, 11.0], "db": -7.0, "wide": true},
+			"gust": {"files": ["swell_1", "swell_2"], "every": [10.0, 24.0], "db": 1.0, "wide": true},
+		},
+	},
+	"wild_storm": {
+		"beds": {"rain_bed": -1.0, "wild_wind": 3.0},
+		"places": [{"file": "river", "at": Vector3.ZERO, "db": 3.0, "unit": 9.0, "river": true}],
+		"events": {
+			"gust": {"files": ["swell_1", "swell_2"], "every": [7.0, 16.0], "db": 4.0, "wide": true},
+			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true, "flash": true},
+		},
+	},
 	"kiln": {      # always night there
 		"beds": {"kiln_night": 0.0, "crickets": 0.0},
 		"places": [

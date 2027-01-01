@@ -824,3 +824,13 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | WH6 | Front and back of the flame crossed like basket work | only the near side of each shell, an inner shell as its core | `show_whirl`, 8.6 s |
 | WH8 | A stranger: the columns stand beside him and touch nothing; the pool hardly stirs | it goes through whoever it takes 0.13 s after it starts and ends beside them; the pool heaves and foams round its foot (`WadeFX`) | in front of him for about 0.2 s |
 | WH7 | The sign was drops one did not see | a low funnel of the same thing rises where it will be taken up, grows with the wind-up; sparks or drops at the hands | `show_whirl`, 2.1 and 8.1 s |
+
+## The great forms: sound and hand
+
+| ID | Was | Now | Measured or seen |
+|---|---|---|---|
+| GS1 | The open land was silent but for court foley | 30 `great_*` sounds, wind over grass, a river near water, drums while a form lives | audio suite, `validate_sfx.py`; nobody has heard it on a phone yet |
+| GS2 | Distance cost every sound 0.6 of inverse distance (-13 dB at 40 m) | `great_*` lose 0.11 dB a metre past 10 m, at most 7 dB | by the numbers only |
+| GS3 | | 0.15 s held down by 34 dB before the blow, never longer than 0.45 s | `test_every_great_form_is_heard_and_falls_silent` |
+| GS4 | | tremble 10-38 ms every 14 to 5 ticks; blow 90-360 ms by distance and power | not tried on a device |
+

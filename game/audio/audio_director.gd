@@ -11,6 +11,8 @@ const UI_VOICES := 5
 const LISTENER_TOWARD_PLAYER := 0.6   # 0 = at the camera, 1 = at the fighter's chest
 const INTENSITY_PERIOD := 0.1
 const MUFFLE_HEALTH := 35.0
+const RIVER_PERIOD := 0.6
+const RIVER_RINGS: Array[float] = [4.0, 10.0, 18.0, 28.0, 40.0]    # m round the listener where water is looked for
 ## Big impacts pull the score down for a moment: group -> [dB, hold seconds].
 const DUCKS := {
 	"guard_break": [-6.0, 0.35], "knockdown": [-6.0, 0.45], "lightning_strike": [-6.5, 0.4],
@@ -21,6 +23,8 @@ const DUCKS := {
 	"tell_flare": [-2.5, 0.3], "tell_gust": [-2.5, 0.3], "tell_lash": [-2.5, 0.3],
 	"tell_ice": [-3.0, 0.4], "tell_cyclone": [-3.0, 0.4], "tell_fire_whirl": [-3.5, 0.45], "tell_waterspout": [-3.5, 0.45], "tell_blaze": [-3.0, 0.4], "body_slam": [-3.0, 0.25],
 	"tell_shove": [-3.0, 0.4], "stone_clash": [-3.5, 0.2],
+	"great_loose_earth": [-5.0, 0.6], "great_loose_water": [-5.0, 0.6], "great_loose_air": [-5.0, 0.6], "great_sun_fall": [-4.0, 1.0],
+	"great_earth_peak": [-8.0, 1.4], "great_sun_burst": [-9.0, 2.0], "great_wave_break": [-6.0, 0.9], "great_ruin_collapse": [-4.0, 0.8],
 }
 ## Sounds that grow with what is moved, melted or boiled: group -> [light kg, heavy kg]. Heavier is louder and lower.
 const ENERGY := {
@@ -44,6 +48,7 @@ var pool: VoicePool
 var music: MusicDirector
 var ambient: AmbienceBed
 var cues: CombatCues
+var great: GreatCues                 # the open land: its great forms, what falls and what burns
 var moments: AudioMoments            # what the game is up to, for the score (null in tools and tests without a Game)
 var world: CombatWorld
 var player_id := -1
@@ -58,6 +63,7 @@ var _muffle := 0.0
 var _muffle_set := 0.0
 var _was_paused := false
 var _steps := 0
+var _river_t := 0.0               # s until the nearest water is looked for again
 
 
 func _ready() -> void:
@@ -76,6 +82,7 @@ func _ready() -> void:
 	add_child(ambient)
 	ambient.set_court("lab", "")
 	cues = CombatCues.new(self)
+	great = GreatCues.new(self)
 	listener = AudioListener3D.new()
 	add_child(listener)
 	for i in UI_VOICES:
@@ -159,6 +166,9 @@ func bind(w: CombatWorld, pid: int) -> void:
 	player_id = pid
 	stop_all_loops()
 	cues.bind(w, pid)
+	great.bind(w, pid)
+	ambient.river_at = null
+	_river_t = 0.0
 	music.intensity.reset()
 	music.end_stinger()
 	_warn_t = 0.0
@@ -170,6 +180,7 @@ func bind(w: CombatWorld, pid: int) -> void:
 func sim_tick(events: Array[Dictionary]) -> void:
 	if world == null or not enabled:
 		return
+	great.handle(events)                 # first: nothing is to push a great blow down in its stack
 	cues.handle(events)
 	for e in events:
 		music.intensity.on_event(e)
@@ -326,10 +337,13 @@ func keyed_loop(key: Variant, nm: String, on: bool, pos: Vector3, vol_db: float 
 func stop_all_loops() -> void:
 	pool.stop_all_loops()
 	cues.forget()
+	great.forget()
 
 
 ## Silences every player at once (scene teardown).
 func stop_everything() -> void:
+	if great != null:
+		great.forget()
 	pool.stop_all_loops()
 	for v in pool.voices:
 		v.player.stop()
@@ -381,6 +395,11 @@ func _process(dt: float) -> void:
 			music.intensity.knocked_out = cues.any_down
 			music.intensity.evaluate(world, player_id)
 		_update_muffle(real_dt)
+		_river_t -= real_dt
+		if _river_t <= 0.0 and world.wild != null:
+			_river_t = RIVER_PERIOD
+			ambient.river_at = nearest_water(world.wild.map, listener.position)
+	great.update(real_dt, paused)
 	if not paused:
 		pool.update(real_dt)
 	if moments != null:
@@ -389,6 +408,18 @@ func _process(dt: float) -> void:
 	ambient.warned = _warn_t > 0.0 and not paused
 	ambient.paused_look = paused
 	ambient.update(real_dt)
+
+
+## The nearest water of the open land on a few rings round `p`, or null. Reads the land as it was made (pure): no chunk is grown by it.
+static func nearest_water(map: WildMap, p: Vector3) -> Variant:
+	for r in RIVER_RINGS:
+		for i in 10:
+			var a := TAU * i / 10.0
+			var x := p.x + cos(a) * r
+			var z := p.z + sin(a) * r
+			if map.land(x, z) < WildMap.LEVEL - 0.2:
+				return Vector3(x, WildMap.LEVEL, z)
+	return null
 
 
 ## The listener sits between camera and fighter: directions match the screen, distances match the fight.

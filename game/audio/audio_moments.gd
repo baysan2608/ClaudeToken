@@ -60,6 +60,8 @@ func state() -> String:
 	if game.title != null and is_instance_valid(game.title) and not game.title.is_leaving():
 		return "menu" if sp != null and sp.is_open() else "title"
 	var d := _match()
+	if d == null and game.world != null and game.world.wild != null:
+		return "great" if GreatCues.lives(game.world) else "quiet"      # the open land: still, until a great form is abroad
 	if d == null:
 		return "quiet" if game.hud != null and game.hud.quiet else "fight"
 	if d.phase == "result":

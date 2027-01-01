@@ -155,7 +155,7 @@ func test_requested_names_exist() -> void:
 	var loop_re := RegEx.create_from_string("\"([a-z_]+_loop)\"")
 	var checked := 0
 	for path: String in ["res://presentation/fx_director.gd", "res://audio/combat_cues.gd", "res://audio/audio_director.gd",
-			"res://audio/ambience_bed.gd", "res://audio/audio_moments.gd", "res://game.gd"]:
+			"res://audio/ambience_bed.gd", "res://audio/audio_moments.gd", "res://audio/great_cues.gd", "res://game.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		for re: RegEx in [call_re, loop_re]:
 			for m in re.search_all(src):
@@ -170,6 +170,9 @@ func test_requested_names_exist() -> void:
 	for nm: String in CombatCues.STRUCK.values() + AudioDirector.ENERGY.keys() + CombatCues.RIDES.values().map(func(r: Dictionary) -> String: return r.on[0]) \
 			+ CombatCues.RIDES.values().map(func(r: Dictionary) -> String: return r.off[0]):
 		t.check(bank.groups.has(nm), "'%s'" % nm)
+	for nm: String in GreatCues.LOST + GreatCues.ELEMENTS.map(func(e: String) -> String: return "great_gather_%s_loop" % e) \
+			+ ["great_loose_earth", "great_loose_water", "great_loose_air"]:
+		t.check(bank.has(nm) or bank.groups.has(nm), "'%s'" % nm)
 	for nm: String in AudioDirector.DUCKS:
 		t.check(bank.groups.has(nm), "duck group '%s'" % nm)
 
@@ -334,7 +337,7 @@ func test_loops_are_seamless() -> void:
 	var paths := PackedStringArray()
 	for id: String in _fights() + (["theme"] as Array[String]):
 		paths.append_array(MusicSets.files(id))
-	for f: String in ["wind_court", "air_cistern", "rain_bed", "dusk_life", "spout", "gutter", "lapping", "flame", "banner", "wheel"]:
+	for f: String in ["wind_court", "air_cistern", "rain_bed", "dusk_life", "wild_wind", "river", "spout", "gutter", "lapping", "flame", "banner", "wheel"]:
 		paths.append(AmbienceBed.path(f))
 	for path in paths:
 		var s := load(path) as AudioStreamOggVorbis
@@ -401,8 +404,8 @@ func test_audio_budgets() -> void:
 	var worst: int = held + by_size[-1] + others
 	t.note("effects %.2f, stingers %.2f, sets %s, air %.2f: in the app %.1f MB, in memory at most %.1f MB" % [fx / 1e6, stings / 1e6,
 		by_size.map(func(v: int) -> String: return "%.2f" % (v / 1e6)), (airs.values() as Array).max() / 1e6, total / 1e6, worst / 1e6])
-	t.check(total <= 22_000_000, "all audio in the app: %.1f MB of 22" % (total / 1e6))
-	t.check(worst <= 12_000_000, "held in memory at most: %.1f MB of 12" % (worst / 1e6))
+	t.check(total <= 25_000_000, "all audio in the app: %.1f MB of 25" % (total / 1e6))          # the great forms: +2 MB
+	t.check(worst <= 13_500_000, "held in memory at most: %.1f MB of 13.5" % (worst / 1e6))
 
 
 # ------------------------------------------------------------ library and voices
@@ -1382,6 +1385,8 @@ func test_every_court_has_its_own_air() -> void:
 func test_places_match_the_courts() -> void:
 	for c: String in AmbiencePlaces.COURTS:
 		var arena := c.get_slice("_", 0)
+		if arena == "wild":
+			continue                 # the open land has no built marks: wind, and a river that goes with the listener
 		var scene: Node = (load("res://assets/environment/court_%s.glb" % arena) as PackedScene).instantiate()
 		var marks := {}
 		for n in scene.find_children("mark_*", "", true, false):
@@ -1871,7 +1876,8 @@ func test_the_game_tells_the_score_where_it_is() -> void:
 		for theme in ArenaView.themes_for(arena):
 			g.settings.court = arena
 			g.settings.light = theme
-			g.load_scenario("spar")
+			# the open land is no court one can spar on: it has its own scenario, in the same lights
+			g.load_scenario("open_land@" + theme if arena == "wild" else "spar")
 			await process_frame
 			look.call()
 			var key := "%s/%s" % [arena, theme]
@@ -1914,4 +1920,187 @@ func test_wired_into_the_game() -> void:
 		t.check(d.find_children("*", "", true, false).size() == nodes, "resets leak no players")
 		t.check(d.pool.active_loops() <= VoicePool.LOOPS, "no orphaned loops")
 	paused = false
+	g.free()
+
+
+# ------------------------------------------------------------ the open land
+
+## A fighter alone in the open land, a director that listens, and what has sounded.
+func _wild() -> Array:
+	var h := SimHarness.new(5)
+	h.w.arena = ArenaMap.make("wild")
+	var p := h.actor("P", Vector3(0, h.w.arena.base_floor(0, 8), 8), 0, {}, Sim.Element.EARTH)
+	var d := _director()
+	d.bind(h.w, p.id)
+	d.listener.position = p.pos + Vector3(0, 2, 4)
+	d.pool.listener_pos = d.listener.position
+	h.step(5)
+	h.log.clear()
+	return [h, p, d]
+
+
+## `n` ticks of sim and sound; adds the loops and one-shot groups that sounded to `heard`, and the deepest silence.
+func _listen(h: SimHarness, d: AudioDirector, n: int, heard: Dictionary) -> void:
+	for i in n:
+		h.log.clear()
+		h.step(1)
+		for x: ActorIntent in h.intents.values():
+			x.great_pressed = false
+		d.sim_tick(h.log)
+		for e in h.log:
+			heard["event " + String(e.type) + (" " + String(e.phase) if e.type == "great" else "")] = true
+		for nm: String in d.great.sounding().values():
+			heard[nm] = true
+			if d.pool.loops_on(nm) == 0:
+				heard["missing " + nm] = true
+		for v in d.pool.voices:
+			if v.player.playing:
+				heard[v.group] = true
+		if d.great.hush_left > 0.0:
+			heard["hush"] = true
+		d.great.update(Sim.DT, false)
+		d.pool.update(Sim.DT)
+		for v in d.pool.voices:
+			v.player.stop()
+
+
+func _hush_db() -> float:
+	var bus := AudioServer.get_bus_index(AudioBuses.SFX)
+	for i in AudioServer.get_bus_effect_count(bus):
+		var e := AudioServer.get_bus_effect(bus, i) as AudioEffectAmplify
+		if e != null:
+			return e.volume_db
+	return NAN
+
+
+func test_every_great_form_is_heard_and_falls_silent() -> void:
+	var wants := {
+		Sim.Element.EARTH: ["great_gather_earth_loop", "great_full", "great_loose_earth", "great_earth_run_loop", "great_tooth", "great_earth_peak", "hush"],
+		Sim.Element.WATER: ["great_gather_water_loop", "great_full", "great_loose_water", "great_wave_loop", "hush"],
+		Sim.Element.FIRE: ["great_gather_fire_loop", "great_full", "great_sun_fall", "great_sun_burst", "hush"],
+		Sim.Element.AIR: ["great_gather_air_loop", "great_full", "great_loose_air", "great_storm_low_loop", "great_storm_high_loop", "great_storm_end", "hush"],
+	}
+	for el: int in wants:
+		var made := _wild()
+		var h: SimHarness = made[0]
+		var p: ActorState = made[1]
+		var d: AudioDirector = made[2]
+		await process_frame
+		p.element = el
+		h.it(p).great_pressed = true
+		h.it(p).great_held = true
+		var heard := {}
+		_listen(h, d, 200, heard)
+		h.it(p).great_held = false
+		_listen(h, d, 960, heard)
+		for nm: String in wants[el]:
+			t.check(heard.has(nm), "%s: %s sounds (%s)" % [Sim.Element.keys()[el], nm, heard.keys()])
+		for nm: String in heard:
+			t.check(not nm.begins_with("missing"), "%s got a player" % nm)
+		t.check(h.w.wild.greats.all(func(g: Great) -> bool: return g.element == Sim.Element.FIRE), "the form is over")
+		for nm: String in d.great.sounding().values():
+			t.check(nm == "great_wildfire_loop" or nm == "lava_bubble_loop", "%s: only what burns still sounds, not %s" % [Sim.Element.keys()[el], nm])
+		t.check(d.great.hush_left == 0.0 and _hush_db() == 0.0, "no silence is left over")
+		# leaving the round stops what is left
+		d.bind(h.w, p.id)
+		t.check(d.great.sounding().is_empty() and d.pool.active_loops() == 0, "a new round is quiet (%d loops)" % d.pool.active_loops())
+		_done(d)
+
+
+func test_the_land_itself_is_heard_and_crowds_are_thinned() -> void:
+	var made := _wild()
+	var h: SimHarness = made[0]
+	var p: ActorState = made[1]
+	var d: AudioDirector = made[2]
+	await process_frame
+	var th := WildThing.new()
+	th.kind = WildThing.K.BLOCK
+	th.h = 9.0
+	th.pos = p.pos + Vector3(0, 0, -10)
+	var at := th.pos
+	var ev: Array[Dictionary] = []
+	for i in 40:
+		ev.append({"type": "thud", "at": at, "k": 0.3 + i * 0.03, "thing": th, "wet": false})
+		ev.append({"type": "thing_loose", "thing": th})
+	ev.append_array([{"type": "tree_cracks", "thing": th, "at": at}, {"type": "tree_down", "thing": th, "at": at, "from": at, "water": true},
+		{"type": "splash", "at": at, "k": 1.0}, {"type": "wave_breaks", "at": at, "k": 1.0, "dir": Vector3.FORWARD}, {"type": "thing_lit", "thing": th, "at": at}])
+	d.sim_tick(ev)
+	for nm: String in ["great_rock_thud", "great_tree_crack", "great_tree_fall", "great_big_splash", "great_wave_break", "great_ruin_collapse", "fire_ignite"]:
+		t.check(d.pool.playing_group(d.bank.group_of(d.bank.pick(nm))) >= 1, "%s sounds" % nm)
+	t.check(d.pool.playing_group("great_rock_thud") == 1, "forty thuds at once are one, the strongest")
+	# a fire: one or two loops while it burns, none when it is out
+	h.w.wild.kindle(h.w, p.pos + Vector3(0, 0, -6), 6.0, p.id)
+	var heard := {}
+	_listen(h, d, 20, heard)
+	t.check(heard.has("great_wildfire_loop") and d.pool.loops_on("great_wildfire_loop") <= 2, "the wildfire roars")
+	h.w.wild.douse(h.w, p.pos, 80.0)
+	_listen(h, d, 20, heard)
+	t.check(d.great.sounding().is_empty(), "doused, it is still")
+	# a world that stops (a result card) falls quiet by itself, and a pause lets go of the silence
+	d.great.hush("x")
+	t.check(_hush_db() == GreatCues.HUSH_DB, "held down")
+	d.great.update(0.01, true)
+	t.check(_hush_db() == 0.0, "the pause menu is not muted")
+	_done(d)
+
+
+func test_great_blows_carry_far_and_are_felt() -> void:
+	t.check(VoicePool.distance_db(60.0, false, true) > VoicePool.distance_db(60.0) + 6.0, "a great blow carries across the land")
+	t.check(GreatFeel.strength(10.0, 1.0) > GreatFeel.strength(60.0, 1.0) and GreatFeel.strength(500.0, 0.0) > 0.0, "weaker further off, never nothing")
+	var made := _wild()
+	var h: SimHarness = made[0]
+	var p: ActorState = made[1]
+	var d: AudioDirector = made[2]
+	var was := Haptics.hardware_enabled
+	Haptics.hardware_enabled = false
+	Haptics.reset_for_tests()
+	var feel := GreatFeel.new()
+	h.it(p).great_pressed = true
+	h.it(p).great_held = true
+	var pulses := 0
+	for i in 60:
+		h.step(1)
+		h.it(p).great_pressed = false
+		feel.hand(h.w, [], p.id)
+		OS.delay_msec(4)
+	pulses = Haptics.pulse_count
+	t.check(pulses >= 2 and Haptics.last_kind == "tremble", "the ground trembles while it gathers (%d)" % pulses)
+	await _wait(0.1)
+	feel.hand(h.w, [{"type": "great", "phase": "hit", "at": p.pos, "power": 1.0}], p.id)
+	t.check(Haptics.last_kind == "quake", "the blow is one long pulse")
+	t.check(not Haptics.tremble(1.0), "and no tremble cuts into it")
+	Haptics.reset_for_tests()
+	Haptics.hardware_enabled = was
+	_done(d)
+
+
+func test_the_open_land_has_its_own_air_and_music() -> void:
+	t.check(AmbiencePlaces.court("wild", "dusk") == "wild" and AmbiencePlaces.court("wild", "morning") == "wild_morning"
+		and AmbienceBed.files_of("wild").has("wild_wind") and AmbienceBed.files_of("wild").has("river"), "wind over grass and a river")
+	var map := WildMap.make_wild()
+	var chunks := map.chunks.size()
+	var water: Variant = AudioDirector.nearest_water(map, Vector3(14.0, 0.0, -84.0))
+	t.check(water != null and map.chunks.size() == chunks, "water near the lake is found without growing the land")
+	var g: Game = load("res://main.tscn").instantiate()
+	root.add_child(g)
+	for i in 20:
+		await process_frame
+	g.load_scenario("open_land")
+	await process_frame
+	var mo := g.audio.moments
+	var look := func() -> void:
+		mo._t = 0.0
+		mo.update(0.1)
+	look.call()
+	t.check(g.audio.music.place == "court" and g.audio.music.state == "quiet" and g.audio.ambient._want.begins_with("wild"), "the calm of the Quiet Hour")
+	Great.launch(g.world, g.player, Sim.Element.AIR, 1.0, g.player.pos + Vector3(0, 0, -30))
+	for i in 30:
+		await process_frame
+		await physics_frame
+	look.call()
+	t.check(g.audio.music.state == "great" and g.audio.great.sounding().size() >= 2, "the drums swell while the storm walks (%s)" % g.audio.great.sounding())
+	g.load_scenario("sandbox")
+	await process_frame
+	look.call()
+	t.check(g.audio.music.state != "great" and g.audio.great.sounding().is_empty(), "left, nothing of it sounds")
 	g.free()

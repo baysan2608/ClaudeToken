@@ -25,6 +25,7 @@ var court := ""                  # key of AmbiencePlaces.COURTS that plays
 var warned := false              # set by the director, every frame
 var paused_look := false
 var events_played := {}
+var river_at: Variant = null     # the nearest water of the open land (Vector3), set by the director
 
 var _next := {}                  # event name -> seconds
 var _streams := {}               # file -> stream, of the court that plays
@@ -35,6 +36,7 @@ var _since_warning := 100.0
 var _trim := 0.0                 # warning and pause, dB
 var _fade := DOWN_DB             # the whole court in and out, dB
 var _rng := RandomNumberGenerator.new()
+var _river := DOWN_DB            # the river in and out, dB on top
 
 
 func _init() -> void:
@@ -222,7 +224,7 @@ func _apply_levels() -> void:
 		i += 1
 	i = 0
 	for p: Dictionary in c.places:
-		emitters[i].volume_db = float(p.db) + _fade + _trim
+		emitters[i].volume_db = float(p.db) + _fade + _trim + (_river if p.get("river", false) else 0.0)
 		i += 1
 
 
@@ -235,7 +237,8 @@ func update(dt: float) -> void:
 	var was := _trim + _fade
 	_trim = move_toward(_trim, goal, (WARN_FALL if goal < _trim else WARN_RISE) * dt)
 	_fade = move_toward(_fade, 0.0 if on and _want == court else DOWN_DB, BED_FADE_DB_PER_S * dt)
-	if _trim + _fade != was:
+	var river := _follow_river(dt)
+	if _trim + _fade != was or river:
 		_apply_levels()
 	if warned and event_wide.playing:
 		event_wide.volume_db -= 30.0 * dt       # thunder or a gust that is already rolling makes room
@@ -263,6 +266,21 @@ func update(dt: float) -> void:
 		_sound(nm, ev)
 		if nm == "gust":
 			Weather.gust()                      # what is heard is seen
+
+
+## The one place that goes with the listener: the river sounds from the nearest water, and not at all when there is none near.
+func _follow_river(dt: float) -> bool:
+	var i := 0
+	for p: Dictionary in AmbiencePlaces.COURTS[court].places:
+		if p.get("river", false):
+			var goal := 0.0 if river_at != null else DOWN_DB
+			var was := _river
+			_river = move_toward(_river, goal, BED_FADE_DB_PER_S * 2.0 * dt)
+			if river_at != null:
+				emitters[i].position = river_at
+			return _river != was
+		i += 1
+	return false
 
 
 func _sound(nm: String, ev: Dictionary, more_db: float = 0.0) -> void:

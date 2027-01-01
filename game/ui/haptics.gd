@@ -5,6 +5,8 @@ extends RefCounted
 ## at most one per MIN_GAP_MS unless the later one is clearly stronger (a tick never
 ## swallows a blow), and nothing fires when settings.haptics is off.
 ##
+## "tremble" and "quake" are the great forms of the open land.
+##
 ## Kinds: "light" (UI tick / light hit), "block", "deflect" (timed guard),
 ## "perfect" (perfect deflect / perfect evade), "heavy" (taking a heavy hit),
 ## "near" (an attack goes past you as you evade), "ready" (your charge is full),
@@ -44,6 +46,7 @@ const SECOND := {
 
 static var _last_ms: int = -1000000
 static var _last_weight := 0.0
+static var _held_until := 0             # ms: a long blow is still running
 ## Test / diagnostics hooks.
 static var pulse_count: int = 0          # a pair counts once ...
 static var second_count: int = 0         # ... its second pulse here
@@ -84,6 +87,24 @@ static func strike(power: float) -> bool:
 	return _pulse("strike", int(lerpf(12.0, 58.0, p)), lerpf(0.28, 1.0, p))
 
 
+## The ground working under the feet (0..1): asked for again and again while something great is gathered or near. Never into a long blow.
+static func tremble(x: float) -> bool:
+	if Time.get_ticks_msec() < _held_until:
+		return false
+	var p := clampf(x, 0.0, 1.0)
+	return _pulse("tremble", int(lerpf(10.0, 38.0, p)), lerpf(0.18, 0.7, p))
+
+
+## The blow of a great form (0..1): long and hard, by far the longest thing the hand gets.
+static func quake(x: float) -> bool:
+	var p := clampf(x, 0.0, 1.0)
+	var ms := int(lerpf(90.0, 360.0, p))
+	if not _pulse("quake", ms, lerpf(0.5, 1.0, p)):
+		return false
+	_held_until = Time.get_ticks_msec() + ms
+	return true
+
+
 static func _pulse(kind: String, duration_ms: int, amplitude: float) -> bool:
 	if muted or not GameSettings.current().haptics:
 		return false
@@ -108,6 +129,7 @@ static func _emit(duration_ms: int, amplitude: float) -> void:
 static func reset_for_tests() -> void:
 	_last_ms = -1000000
 	_last_weight = 0.0
+	_held_until = 0
 	pulse_count = 0
 	second_count = 0
 	last_kind = ""

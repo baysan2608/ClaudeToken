@@ -16,6 +16,7 @@ const REFUSE_GAP := 24           # ticks between two "no" cues: a hammered butto
 static var _big_from := 0.0
 var _refused_at := -1000
 var _tick := 0
+var great := GreatFeel.new()     # the great forms of the open land
 
 
 ## 0..1; 0 = nobody was struck.
@@ -89,6 +90,7 @@ static func direction(w: CombatWorld, e: Dictionary) -> Vector3:
 ## Camera and hand, for this tick's events. Called before the effects, so these win over their fixed little shakes.
 func feel(w: CombatWorld, evs: Array[Dictionary], player_id: int, cam: CameraRig, audio: Node) -> void:
 	_tick += 1
+	great.hand(w, evs, player_id)
 	var best := 0.0
 	var dir := Vector3.ZERO
 	var hand := 0.0
