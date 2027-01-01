@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Render the leaf sheet: sprigs of five plants, creeper strands, dead twigs, low tufts and two barks, modelled leaf by leaf and photographed with Cycles.
 
-  nice -n 10 python tools/blender_env/build_twigs.py [--quick] [--bark]      (bpy module; about 2 min on 4 cores; --bark: only the two barks anew)
+  nice -n 10 python tools/blender_env/build_twigs.py [--quick] [--bark] [--soil]      (bpy module; about 2 min on 4 cores; --bark: only the two barks anew,
+                                                                                      --soil: only the patch of soil)
 Two pictures are taken from straight above: the colour under an even white sky (so leaves shade each other, but no sun is baked in), and what light passes
 (every leaf halves it, wood stops it). Output: game/assets/textures/foliage.png. The layout is in twigs.py, the packing of the channels too.
 """
@@ -319,11 +320,20 @@ def barks():
     return np.concatenate(out)
 
 
+def lay_soil(sheet):
+    """Torn soil into its free place on the packed sheet: a piece of the ground set "soil" (wild_sets.py), 0.6 m wide, without light through it."""
+    from PIL import Image
+    x0, y0, x1, y1 = T.SOIL; w, h = x1 - x0, y1 - y0; a = np.asarray(Image.open(os.path.join(ROOT, "game", "assets", "textures", "soil_color.png")).convert("RGBA"), float) / 255
+    c = to_lin(a[300:300 + 2 * h, 130:130 + 2 * w, :3]) * (0.35 + 0.65 * a[300:300 + 2 * h, 130:130 + 2 * w, 3:]); c = c.reshape(h, 2, w, 2, 3).mean((1, 3)); sheet[y0:y1, x0:x1] = np.dstack([to_srgb(np.clip(c[..., :2] * 1.25, 0, 1)), np.zeros((h, w)), np.ones((h, w))]); return sheet
+
+
 def main():
-    if "--bark" in sys.argv:      # only the barks, on the sheet as it is
+    if "--bark" in sys.argv or "--soil" in sys.argv:      # only the barks or only the soil, on the sheet as it is
         from PIL import Image
         old = np.asarray(Image.open(os.path.join(ROOT, "game", "assets", "textures", "foliage.png")).convert("RGBA"), float) / 255
-        old[:, :64, :2] = to_srgb(barks()[..., :2]); save("foliage", old, hq=True); return
+        if "--bark" in sys.argv:
+            old[:, :64, :2] = to_srgb(barks()[..., :2])
+        save("foliage", lay_soil(old), hq=True); return
     col, thr = render(*place(draw()))
     down = lambda a: a.reshape(1024, SS, 1024, SS, a.shape[2]).mean((1, 3))
     q = down(np.concatenate([col, thr[..., :1]], -1))
@@ -340,7 +350,7 @@ def main():
     a[:, :64] = 1.0
     b = barks(); img[:, :64, :3] = b; img[:, :64, 3] = 0.0
     print("cover of the cells:", np.round([a[y * 192:(y + 1) * 192, 64 + x * 192:64 + (x + 1) * 192].mean() for y in range(5) for x in range(5)], 2))
-    save("foliage", np.stack([to_srgb(img[..., 0]), to_srgb(img[..., 1]), to_srgb(img[..., 3]), a], -1), hq=True)
+    save("foliage", lay_soil(np.stack([to_srgb(img[..., 0]), to_srgb(img[..., 1]), to_srgb(img[..., 3]), a], -1)), hq=True)
 
 
 if __name__ == "__main__":
