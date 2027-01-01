@@ -19,10 +19,12 @@ import metal_cloth_sets as mc
 import scatter_sets as sc
 import stone_sets as st
 import texlib
+import wild_sets as ws
 
 SETS = {"flagstone": st.flagstone, "drywall": st.drywall, "ashlar": st.ashlar, "dressed": st.dressed, "basalt": st.basalt, "basin": st.basin,
         "plate": mc.plate, "bronze": mc.bronze, "grunge": mc.grunge, "cloth": mc.cloth, "wood": mc.wood, "clouds": mc.clouds,
-        "brick": ks.brick, "limewash": ks.limewash, "yard": ks.yard, "scatter": sc.scatter}
+        "brick": ks.brick, "limewash": ks.limewash, "yard": ks.yard, "scatter": sc.scatter,
+        "meadow": ws.meadow, "soil": ws.soil, "strata": ws.strata, "char": ws.char}
 
 
 def main(args):
