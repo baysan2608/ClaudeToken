@@ -58,7 +58,7 @@ While a form lives the view reads it: `Great.pos, dir, side, size, height, t, li
 The bodies: clips `great_<element>_hold` and `great_<element>` (`tools/blender/clips_great.py`), contact 0.24 s after letting go.
 
 Looking at it: `tools/scripts/godot.sh --render --resolution 860x360 -s res://dev/great_lab.gd -- --element=2 --at=2.2,4.2 --out=<dir>` (land, rules and
-lens without the game), `dev/wild_stills.gd` (the game), `--autoplay=show_open` and `FILM=tools/film/open.json tools/film/make_film.py` (the film).
+lens without the game), `dev/wild_stills.gd` (the game), `--autoplay=show_open` and `FILM=tools/film/open.json tools/film/make_film.py` (the film; its plan also says how the music builds up to each blow).
 
 ## How it is heard and felt
 

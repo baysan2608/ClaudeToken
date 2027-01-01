@@ -88,6 +88,20 @@ def text(s, font, size, color, x, y, more=''):
     return "drawtext=fontfile=%s:text='%s':fontsize=%d:fontcolor=%s:x=%s:y=%s%s" % (font, s.replace(':', '\\:').replace("'", '').replace('%', '\\%'), size, color, x, y, more)
 
 
+def second(f):
+    return float(f[:-4].rsplit('_', 1)[1])
+
+
+def heard(name, first):
+    """The second of a scene's recording in which a picture of it was taken. That is not the second in its name: the recording goes by
+    the clock on the wall, and in slow motion the game does not. So the picture is looked for among those of the recording."""
+    small = ['-vf', 'scale=64:27,format=gray', '-f', 'rawvideo', '-']
+    it, all_ = (subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-fps_mode', 'passthrough', *small], capture_output=True, check=True).stdout
+                for f in (first, '%s/%s/run.avi' % (OUT, name)))
+    n = len(it)
+    return min(range(len(all_) // n), key=lambda i: sum(abs(x - y) for x, y in zip(all_[i * n:i * n + n], it))) / FPS
+
+
 def part(k):
     s, d = SPEC['film'][k], '%s/cut/%02d' % (OUT, k)
     a, b = s['s']
@@ -117,7 +131,7 @@ def part(k):
         mix.append(''.join('[s%d]' % i for i in range(len(mix))) + 'amix=inputs=%d:normalize=0,apad=whole_dur=%.4f,atrim=0:%.4f[o]' % (len(mix), dur, dur))
         ff(*sum((['-i', '%s/%s.wav' % (AUDIO, f)] for f, _t, _db in s['sounds']), []), '-filter_complex', ';'.join(mix), '-map', '[o]', *wav)
     else:
-        ff('-ss', a, '-t', dur, '-i', '%s/%s/run.avi' % (OUT, s['scene']), '-vn', '-af', 'apad=whole_dur=%.4f' % dur, *wav)
+        ff('-ss', '%.4f' % heard(s['scene'], pics[0]), '-t', dur, '-i', '%s/%s/run.avi' % (OUT, s['scene']), '-vn', '-af', 'apad=whole_dur=%.4f' % dur, *wav)
     return d, n
 
 
@@ -132,6 +146,27 @@ def end():
     return d, n
 
 
+def score(at, seconds):
+    """The music under the film: [input, its volume over the time] for each stem. `score` in the plan gives each stem its points, either
+    [second of the film, volume] or [part, second of its scene, volume]; `blows` are moments [part, second] the beat is to fall on."""
+    def when(k, s):
+        x = SPEC['film'][k]
+        return at[k] + sum(second(f) < s for f in pictures(x['scene'], *x['s'])) / FPS
+    plan = SPEC.get('score') or {'bed': [[0, 1.0]], 'pulse': [[0, 1.0]], 'drums': [[3, 0.0], [6, 0.9]], 'lead': [[8, 0.0], [11, 0.8]]}
+    beat = 60.0 / json.load(open(AUDIO + '/music/music.json'))['sets'][SPEC['music']]['bpm']
+    blows = [when(*b) for b in SPEC.get('blows', [])]
+    off = min((i * 0.01 for i in range(int(beat * 100))), key=lambda o: sum(abs((t + o + beat / 2) % beat - beat / 2) for t in blows)) if blows else 0.0
+    print('blows at', ['%.2f' % t for t in blows], 'the music starts %.2f s into itself' % off)
+    got = []
+    for stem, points in plan.items():
+        pts = sorted((when(*p[:2]), p[2]) if len(p) == 3 else tuple(p) for p in points)
+        e = '%.3f' % pts[-1][1]
+        for (t0, v0), (t1, v1) in reversed(list(zip(pts, pts[1:]))):
+            e = 'if(lt(t,%.3f),%.3f+%.4f*(t-%.3f),%s)' % (t1, v0, (v1 - v0) / max(t1 - t0, 0.001), t0, e)
+        got.append([['-ss', '%.2f' % off, '-stream_loop', 9, '-i', '%s/music/%s_%s.ogg' % (AUDIO, SPEC['music'], stem)], "volume='if(lt(t,%.3f),%.3f,%s)':eval=frame" % (pts[0][0], pts[0][1], e)])
+    return got
+
+
 def cut(out):
     os.makedirs(OUT + '/cut', exist_ok=True)
     with ThreadPoolExecutor(4) as ex:
@@ -142,7 +177,7 @@ def cut(out):
         for d, _n in parts:
             inp += ['-i', d + ext]
     g = ['[%d:v]fps=%d,settb=1/%d[p%d]' % (k, FPS, FPS, k) for k in range(N)]
-    v, a, t = '[p0]', '[%d:a]' % N, parts[0][1] / FPS
+    v, a, t, at = '[p0]', '[%d:a]' % N, parts[0][1] / FPS, [0.0]
     for k in range(1, N):
         n = parts[k][1]
         if k < N - 1 and SPEC['film'][k].get('hard'):
@@ -151,12 +186,14 @@ def cut(out):
             x = BLEND / FPS
             g += ['%s[p%d]xfade=transition=fade:duration=%.4f:offset=%.4f[v%d]' % (v, k, x, t - x, k), '%s[%d:a]acrossfade=d=%.4f:c1=tri:c2=tri[a%d]' % (a, N + k, x, k)]
             t -= x
+        at.append(t)
         t += n / FPS
         v, a = '[v%d]' % k, '[a%d]' % k
-    for i, (stem, gain, start) in enumerate((('bed', 1.0, 0), ('pulse', 1.0, 0), ('drums', 0.9, 3), ('lead', 0.8, 8))):
-        inp += ['-stream_loop', 9, '-i', '%s/music/%s_%s.ogg' % (AUDIO, SPEC['music'], stem)]
-        g.append('[%d:a]aresample=48000,volume=%s%s[m%d]' % (2 * N + i, gain, ',afade=t=in:st=%d:d=3' % start if start else '', i))
-    g.append('[m0][m1][m2][m3]amix=inputs=4:normalize=0,volume=0.31,atrim=0:%.3f,afade=t=in:d=0.6,afade=t=out:st=%.3f:d=1.6[m]' % (t, t - 1.6))
+    stems = score(at, t)
+    for i, (src, vol) in enumerate(stems):
+        inp += src
+        g.append('[%d:a]aresample=48000,%s[m%d]' % (2 * N + i, vol, i))
+    g.append('%samix=inputs=%d:normalize=0,volume=%s,atrim=0:%.3f,afade=t=in:d=0.6,afade=t=out:st=%.3f:d=1.6[m]' % (''.join('[m%d]' % i for i in range(len(stems))), len(stems), SPEC.get('music_gain', 0.31), t, t - 1.6))
     g.append(a + '[m]amix=inputs=2:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]')
     ff(*inp, '-filter_complex', ';'.join(g), '-map', v, '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', 19, '-pix_fmt', 'yuv420p',
        '-c:a', 'aac', '-b:a', '160k', '-ar', 48000, '-movflags', '+faststart', '-t', '%.3f' % t, out)
