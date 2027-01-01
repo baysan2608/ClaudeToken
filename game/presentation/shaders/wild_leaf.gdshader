@@ -60,6 +60,7 @@ void vertex() {
 	w += off;
 	v_at = w;
 	vec3 cam = INV_VIEW_MATRIX[3].xyz;
+	if (fades.x <= 0.0) v_there *= smoothstep(0.7, 3.0, distance(w, cam));      // what hangs right before the lens gives way
 	v_air = wild_air(w, cam);
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float open_sky = COLOR.a;

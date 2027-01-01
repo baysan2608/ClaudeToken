@@ -11,6 +11,7 @@ const UP := 1.55
 const SHOULDER := 0.62
 const CLEAR := 0.55              # m the lens keeps over the ground
 const TAKEN_BACK := 2.2          # s a drag keeps the view with the player
+const WIDE := 1.6                # width to height of the picture the lenses of the film were chosen for
 const AFTER := [2.6, 2.4, 4.2, 2.2]      # s the picture stays a film after the form has come to its blow, by element
 
 var rig: CameraRig
@@ -33,6 +34,9 @@ var _yaw_was := 0.0
 var _pitch_was := 0.0
 var _back := BACK
 var _lift := 0.0                 # m the ground pushes the lens up
+var _swing := 0.0                # rad it stands round the player because of trees in the way ...
+var _near := 1.0                 # ... and how much nearer
+var _wait := 0.0
 var _film := 0.0                 # 0 the player's view, 1 the film's
 var _eye := Vector3.ZERO
 var _at := Vector3.ZERO
@@ -60,6 +64,8 @@ func snap(player_pos: Vector3) -> void:
 	_back = BACK
 	_lift = 0.0
 	_film = 0.0
+	_swing = 0.0
+	_near = 1.0
 	_great = null
 	_since = 99.0
 	_slow = 0.0
@@ -169,6 +175,7 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 	var lens := FOV
 	var on := 0.0                    # how much of a film this moment is
 	var quick := 0.55                # s the lens takes to where it should be
+	var tele := 1.0                  # a phone's picture is very wide: 0 all that width is shown, 1 it is spent on a longer lens, which makes what is far tower
 	dim = move_toward(dim, 0.0, _real * 0.5)
 	var right := Vector3(-cos(rig.yaw), 0, sin(rig.yaw)) * _hand
 	if me != null and me.action != null and me.action.id == "great" and not me.action.data.has("great"):
@@ -185,18 +192,22 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 				eye = me.pos - way * lerpf(6.0, 9.5, k) + right * 1.9 + Vector3(0, 0.9 + 0.3 * k, 0)
 				at = me.pos + way * 7.0 + Vector3(0, 2.0 + 1.6 * k, 0)
 				lens = lerpf(52.0, 62.0, k)
+				tele = 0.6
 			Sim.Element.WATER:
 				eye = me.pos - way * lerpf(7.0, 12.0, k) + right * 2.6 + Vector3(0, 1.5 + 2.2 * k, 0)
 				at = me.pos + way * 8.0 + Vector3(0, 2.2 + 0.6 * k, 0)
 				lens = lerpf(52.0, 64.0, k)
+				tele = 0.5
 			Sim.Element.FIRE:        # from the grass up at the sun over their hands
 				eye = me.pos - way * lerpf(8.0, 17.5, k) + right * 2.4 + Vector3(0, 1.15, 0)
 				at = me.pos + Vector3(0, lerpf(4.5, 8.9, k), 0) + way * 2.0
 				lens = lerpf(56.0, 68.0, k)
+				tele = 0.2
 			Sim.Element.AIR:
 				eye = me.pos - way * lerpf(7.5, 12.5, k) + right * 2.2 + Vector3(0, 0.9, 0)
 				at = me.pos + way * 14.0 + Vector3(0, lerpf(5.0, 13.0, k), 0)
 				lens = lerpf(56.0, 70.0, k)
+				tele = 0.15
 		quick = 0.60
 	elif _great != null:
 		var g := _great
@@ -210,7 +221,7 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 				struck = struck or g.data.peak != null
 				var go := clampf(float(g.data.at) / float(g.data.long), 0.0, 1.0)
 				eye = g.from - g.dir * (8.5 + 4.5 * p) + right * 3.2 + Vector3(0, 1.9 + 1.5 * go * p, 0)
-				at = g.from + g.dir * lerpf(10.0, float(g.data.long), go) + Vector3(0, 1.2 + (g.height * 0.40 if struck else 1.0), 0)
+				at = g.from + g.dir * lerpf(10.0, float(g.data.long), go) + Vector3(0, 1.2 + (g.height * 0.29 if struck else 1.0), 0)
 				lens = 58.0 if not struck else 62.0
 				if struck and _since > 90.0:
 					_since = 0.0
@@ -222,6 +233,7 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 				at = g.pos.lerp(g.from, 0.35) + g.dir * 6.0 + Vector3(0, float(g.data.high) * 0.45, 0)
 				lens = 60.0
 				left = 3.2
+				tele = 0.7
 			Sim.Element.FIRE:
 				if not g.data.burst:
 					_since = 99.0
@@ -229,6 +241,7 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 					eye = player_pos - g.dir * (11.0 + 4.0 * p) + right * (2.4 + 3.0 * k) + Vector3(0, 1.0 + 2.6 * k, 0)
 					at = g.pos.lerp(g.at, 0.25 + 0.5 * k)
 					lens = lerpf(66.0, 54.0, k)
+					tele = k
 					quick = 0.32
 					if k > 0.55 and not rig.reduced_motion:        # the breath before it
 						_slow_down(0.12, lerpf(0.75, 0.28, smoothstep(0.55, 0.92, k)))
@@ -236,7 +249,7 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 					if _since > 90.0:
 						_since = 0.0
 					eye = player_pos - g.dir * (14.0 + 5.0 * p + 1.2 * minf(_since, 4.0)) + right * 6.0 + Vector3(0, 3.8 + 0.9 * minf(_since, 4.0), 0)
-					at = g.at + Vector3(0, lerpf(4.0, 13.0, smoothstep(0.2, 3.5, _since)) * p, 0)
+					at = g.at + Vector3(0, lerpf(6.0, 19.0, smoothstep(0.2, 3.5, _since)) * p, 0)
 					lens = lerpf(56.0, 60.0, smoothstep(0.0, 2.0, _since))
 			Sim.Element.AIR:
 				if g.t > 0.55 and _since > 90.0:
@@ -244,11 +257,19 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 				eye = player_pos - g.dir * (11.0 + 3.0 * p) + right * 4.0 + Vector3(0, 1.6 + 0.6 * minf(g.t, 3.0), 0)
 				at = g.pos + Vector3(0, g.height * 0.30, 0)
 				lens = 66.0
-				left = 3.0
+				left = 4.6
+				tele = 0.3
 		on = 1.0 - smoothstep(left - 0.9, left, _since) if _since < 90.0 else 1.0
 		if _since < 90.0 and _since > left or g.t > 14.0:
 			_great = null
 			on = 0.0
+	lens = rad_to_deg(2.0 * atan(tan(deg_to_rad(lens) * 0.5) * lerpf(1.0, minf(1.0, WIDE / _aspect()), tele)))
+	if on > 0.01 and eye != Vector3.ZERO and rig.arena != null:
+		_wait -= _real
+		if _wait <= 0.0 or _film < 0.02:
+			_wait = 0.4
+			_choose(eye, player_pos)
+		eye = player_pos + _swung(eye - player_pos, _swing, _near)
 	# the view belongs to the player as soon as they ask for it
 	on *= smoothstep(0.0, 0.6, _hands_off) if _hands_off < TAKEN_BACK else 1.0
 	if rig.reduced_motion:
@@ -282,6 +303,57 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 	pace = lerpf(pace, _slow_k if _slow > 0.0 else 1.0, 1.0 - exp(-(22.0 if _slow > 0.0 else 3.4) * _real))
 	if pace > 0.985:
 		pace = 1.0
+
+
+static func _swung(off: Vector3, swing: float, near: float) -> Vector3:
+	return off.rotated(Vector3.UP, swing) * Vector3(near, lerpf(1.0, near, 0.5), near)
+
+
+## Trees stand between the lens and the player: it goes round them, or nearer. What it has is kept unless something else is clearly better.
+func _choose(eye: Vector3, who_at: Vector3) -> void:
+	var off := eye - who_at
+	var long := Vector2(off.x, off.z).length()
+	var things := (rig.arena as WildMap).near(who_at, long + 4.0)
+	var best := _blocked(things, who_at, _swung(off, _swing, _near)) + absf(_swing) * 1.3 + (1.0 - _near) * 2.2 - 1.2
+	if _film < 0.02:
+		best = INF
+	for near: float in [1.0, 0.62, 0.38]:
+		for swing: float in [0.0, 0.32, -0.32, 0.64, -0.64, 1.0, -1.0]:
+			var cost := absf(swing) * 1.3 + (1.0 - near) * 2.2
+			if cost < best:
+				cost += _blocked(things, who_at, _swung(off, swing, near))
+				if cost < best:
+					best = cost
+					_swing = swing
+					_near = near
+
+
+## How much of what stands there hides the player from a lens at `off` from them.
+static func _blocked(things: Array[WildThing], who_at: Vector3, off: Vector3) -> float:
+	var to := Vector2(off.x, off.z)
+	var long := maxf(to.length(), 0.1)
+	var n := to / long
+	var sum := 0.0
+	for t in things:
+		if t.state != WildThing.S.STANDS and t.state != WildThing.S.LIES:
+			continue
+		var q := Vector2(t.pos.x - who_at.x, t.pos.z - who_at.z)
+		var along := q.dot(n)
+		if along < 0.8 or along > long + 2.5:
+			continue
+		var aside := (q - n * clampf(along, 0.0, long)).length() - t.r
+		if t.kind == WildThing.K.TREE and t.state == WildThing.S.STANDS:
+			sum += 3.0 * (1.0 - smoothstep(0.5, 1.5, aside)) + 1.0 * (1.0 - smoothstep(1.5, 3.6, aside)) * along / long      # its trunk, and its crown near the lens
+		elif t.h > 1.2:
+			sum += 2.0 * (1.0 - smoothstep(0.2, 1.2, aside))
+	return sum
+
+
+func _aspect() -> float:
+	if not rig.is_inside_tree():
+		return WIDE
+	var size := rig.get_viewport().get_visible_rect().size
+	return size.x / maxf(size.y, 1.0)
 
 
 func _slow_down(secs: float, k: float) -> void:

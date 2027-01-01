@@ -8,8 +8,8 @@ const KINDS := ["great", "tree_down"]
 const HOLD := 2.62                # s: all of it is gathered
 ## When, which element, from where, where to.
 const FORMS := [[15.0, Sim.Element.EARTH, Vector3(9, 0, 3), Vector3(-46, 0, -35)], [26.0, Sim.Element.WATER, Vector3(14, 0, -38), Vector3(84, 0, -22)],
-	[37.0, Sim.Element.FIRE, Vector3(72, 0, 26), Vector3(128, 0, 30)], [47.0, Sim.Element.AIR, Vector3(84, 0, 20), Vector3(128, 0, 32)]]
-const EDGE := Vector3(-107.5, 0, 30.0)
+	[37.0, Sim.Element.FIRE, Vector3(4, 0, 38), Vector3(60, 0, 53)], [47.0, Sim.Element.AIR, Vector3(4, 0, 22), Vector3(60, 0, 41)]]
+const EDGE := Vector3(-103.8, 0, 40.0)
 const MEADOW := Vector3(-6, 0, 62)
 
 
@@ -23,7 +23,7 @@ func bind(g: Game) -> void:
 	g.player.kit = g.progress.kit()
 	for key in OpenLand.LESSONS:
 		g.progress.seen[key] = true
-	_put(g, g.player, EDGE, EDGE + Vector3(-10, 0, 4))
+	_put(g, g.player, EDGE, EDGE + Vector3(-10, 0, -2))
 	g.world.take_events()
 
 
@@ -35,7 +35,8 @@ func frame(g: Game, f: InputFrame, t: float) -> void:
 	p.health = Sim.HEALTH_MAX
 	if _cue("edge", true):
 		var y := p.pos.y
-		g.cam.play_scene(Vector3(-99.0, y + 0.7, 34.5), Vector3(-116.0, y + 1.7, 27.0), 40.0, 7.0, Vector3(-103.0, y + 2.6, 36.5), Vector3(-122.0, y + 0.6, 22.0))
+		var low := g.world.arena.ground_height(-97.4, 43.0, 90.0) + 0.6
+		g.cam.play_scene(Vector3(-97.4, low, 43.0), Vector3(-104.0, y + 1.5, 39.8), 42.0, 7.0, Vector3(-98.6, y + 4.4, 42.4), Vector3(-125.0, y - 5.0, 33.0))
 	if _cue("meadow", t >= 7.0):
 		_put(g, p, MEADOW, MEADOW + Vector3(0.1, 0, -10))
 		g.cam.end_shot(0.0)
@@ -60,5 +61,5 @@ func frame(g: Game, f: InputFrame, t: float) -> void:
 		elif t >= b[0] and t < b[0] + HOLD + 0.4:
 			f.tech_aim_active = false
 	if _cue("last", t >= 56.5):
-		var y := g.world.arena.ground_height(66.0, 6.0, 90.0)
-		g.cam.play_scene(Vector3(66, y + 2.0, 6), Vector3(118, y + 13.0, 34), 46.0, 9.0, Vector3(56, y + 9.0, -2), Vector3(118, y + 15.0, 34))
+		var y := g.world.arena.ground_height(14.0, 20.0, 90.0)
+		g.cam.play_scene(Vector3(14, y + 2.0, 20), Vector3(60, y + 9.0, 46), 46.0, 9.0, Vector3(2, y + 12.0, 12), Vector3(60, y + 13.0, 46))

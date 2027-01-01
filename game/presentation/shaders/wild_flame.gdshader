@@ -50,8 +50,9 @@ void fragment() {
 	mediump float n = a.r * 0.5 + b.g * 0.5;
 	mediump float f = smoothstep(0.0, 0.34, top - up * 0.92 + (n - 0.52) * (0.30 + 0.75 * up));
 	f *= smoothstep(0.0, 0.20, up + (b.r - 0.5) * 0.20) * min(v_how.r * 2.5, 1.0);
-	mediump vec3 c = mix(vec3(0.80, 0.060, 0.004), vec3(1.0, 0.24, 0.018), smoothstep(0.05, 0.60, f));
-	c = mix(c, vec3(1.0, 0.50, 0.11), smoothstep(0.60, 1.0, f) * (1.0 - 0.7 * up));
-	ALBEDO = c * f * (0.80 + 0.75 * f) * v_air.a;
-	ALPHA = f * 0.70;
+	mediump float core = smoothstep(0.30, 0.95, f) * smoothstep(0.30, 0.66, n + 0.10 * (1.0 - up));      // veins of deeper red run up through it
+	mediump vec3 c = mix(vec3(0.78, 0.055, 0.004), vec3(1.0, 0.22, 0.016), smoothstep(0.05, 0.60, f));
+	c = mix(c, vec3(1.0, 0.44, 0.075), core * (1.0 - 0.65 * up));
+	ALBEDO = c * f * (0.62 + 0.72 * core) * v_air.a;
+	ALPHA = f * 0.84;
 }

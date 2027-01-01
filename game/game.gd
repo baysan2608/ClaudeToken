@@ -1434,8 +1434,7 @@ func _film() -> void:
 		return
 	FightSpeed.set_pace(f.pace if not _paused else 1.0)
 	arena_view.wild.dim(f.dim)
-	if hud.has_method("film"):
-		hud.call("film", f.bars)
+	hud.film(f.bars)
 
 
 ## Where the camera stands beside the player: in the half of the picture the touch controls leave free.

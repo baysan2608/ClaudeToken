@@ -13,23 +13,23 @@ const REACH := 85.0
 
 # Earth
 const TEETH_SPEED := 46.0        # m/s of the line under the ground
-const PEAK := Vector2(12.0, 30.0)      # m, how high the last tooth is
+const PEAK := Vector2(14.0, 44.0)      # m, how high the last tooth is
 const PEAK_REACH := Vector2(9.0, 17.0)
 
 # Water
 const WAVE_SPEED := 19.0
 const WAVE_HALF := Vector2(12.0, 34.0)
-const WAVE_HIGH := Vector2(5.0, 13.5)
+const WAVE_HIGH := Vector2(6.0, 17.0)
 const WAVE_LIFE := Vector2(3.4, 5.4)
 const COL := 3.0                 # m between two of its columns
 const CLIFF := 1.5               # rise a metre at which a column breaks
 
 # Fire
-const SUN_R := Vector2(1.3, 5.0)
+const SUN_R := Vector2(1.5, 6.0)
 const SUN_UP := 11.0             # m over the hands while it grows ...
-const BURST := Vector2(11.0, 27.0)     # m
-const CRATER := Vector2(4.5, 13.0)
-const DEEP := Vector2(1.6, 5.0)
+const BURST := Vector2(13.0, 36.0)     # m
+const CRATER := Vector2(5.0, 16.0)
+const DEEP := Vector2(1.6, 6.0)
 const COOLS := 16.0              # s until the melt in the crater is rock
 
 # Air
