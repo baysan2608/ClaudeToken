@@ -200,6 +200,19 @@ for every court and light the pictures a second, the time 99 of 100 stayed withi
 One screenshot after ten minutes of play is enough to correct the table above. It is counted in memory: nothing is written or sent. Picture of the page:
 `render_hud_screenshot.gd -- --take=play,report`.
 
+## The open land
+
+Triangles and draw calls of one picture (`dev/great_lab.gd`; four views, the wood is the heaviest):
+
+| Quality | In the wood | Elsewhere | Of these for shadows |
+|---|---|---|---|
+| 2 | 3.0 M, 494 draws | 1.5 to 2.0 M | 0.5 to 0.85 M |
+| 1 | 1.5 M, 417 | 0.8 to 1.4 M | 0.16 to 0.26 M |
+| 0 | 0.77 M, 314 | 0.34 to 0.64 M | 0.05 to 0.08 M |
+
+Main thread: 0.5 to 1 ms a frame while the lens flies at 10 to 25 m/s, single frames of 7 to 11 ms when tiles and things are taken over from the workers (to be
+spread). Never run on a device: if it is too slow there, `WildThings.TREES`, `WildView.CHUNKS` and the grass are what costs most.
+
 ## Window shapes
 
 Since iPadOS 26 a player can give the game's window any shape, and iPhones that fold have the camera on one side only.

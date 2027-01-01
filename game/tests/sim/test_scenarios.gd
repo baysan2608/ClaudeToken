@@ -98,7 +98,7 @@ func test_open_land_builds_and_keeps_its_rules() -> void:
 	var r := Scenarios.build("open_land@storm", Progression.new(), 3)
 	var w: CombatWorld = r.world
 	var p: ActorState = r.player
-	check(w.wild != null and r.opponent == null and p.element == Sim.Element.EARTH, "the land, nobody to fight, Earth in hand")
+	check(w.wild != null and (r.opponent as ActorState).pos.distance_to(p.pos) > 40.0 and p.element == Sim.Element.EARTH, "the land, the Warden far off, Earth in hand")
 	check(w.actors.filter(func(a: ActorState) -> bool: return a.is_dummy).size() == OpenLand.FIGURES.size(), "the straw figures")
 	var idle := ActorIntent.new()
 	for i in 900:

@@ -300,6 +300,12 @@ exploration of the game and the calm side of mastery: whoever knows what the ele
   `gate_walk.gd`, numbers in `docs/TUNING_LOG.md` (QH). To see every find opened with real inputs: `--autoplay=show_quiet`, `show_quiet_cistern`, `show_quiet_kiln`,
   `show_challenge` (`game/actors/showcase_quiet*.gd`).
 
+## The open land
+
+A country without walls (`docs/OPEN_LAND.md`), from the title or the Practice page, in three lights. No score and nobody who attacks: straw figures, a lake,
+ruins, woods, and GREAT. The button is held to gather and let go to let loose; what comes is twenty to forty times the size of anything in the courts, and
+the land keeps what it did to it until "Heal the land". Riding has no end there. It is staged like a film: bars, no display, silence before the blow.
+
 ## Arenas
 
 `ArenaMap.make(id)`: `lab` (open court, one pool, a separate metal plate) and `cistern` (two basins joined by a channel that

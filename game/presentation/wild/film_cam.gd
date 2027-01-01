@@ -270,6 +270,10 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 			_wait = 0.4
 			_choose(eye, player_pos)
 		eye = player_pos + _swung(eye - player_pos, _swing, _near)
+	elif world != null:
+		for a in world.actors:       # somebody else gathers: the day tells it
+			if a.id != who and a.action != null and a.action.id == "great" and not a.action.data.has("great"):
+				dim = maxf(dim, minf(dim + _real * 0.9, 0.45 * (0.35 + 0.65 * float(a.action.data.power))))
 	# the view belongs to the player as soon as they ask for it
 	on *= smoothstep(0.0, 0.6, _hands_off) if _hands_off < TAKEN_BACK else 1.0
 	if rig.reduced_motion:

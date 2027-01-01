@@ -14,6 +14,8 @@ Everything here is a **game rule**, not real physics. Where a rule is fantasy, i
   (sorted) → regen → cleanup/caps.
 * Determinism: seeded RNG only; the same seed + same intents → same state (soak test hashes final state).
 
+* In the open land only (`CombatWorld.wild`): an endless arena, things that fall, fly and burn, and the move GREAT. `docs/OPEN_LAND.md`.
+
 ## 2. Units
 
 | Quantity | Unit | Notes |

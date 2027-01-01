@@ -14,6 +14,15 @@ the four **great forms** are let loose there. The courts stay what they are; not
 | `core/great.gd` | The four great forms, one object each while it lasts. |
 | `combat/act_great.gd` | GREAT: gather while it is held (0.45 to 2.6 s), let loose when it is let go. |
 
+What the smallest and the greatest of each form do (`core/great.gd`, constants at the top):
+
+| Form | Size | What it does to the land |
+|---|---|---|
+| Earth, the teeth | a line at 46 m/s, at its end a peak of 14 to 44 m | tears up the ground, breaks walls and boulders, throws what stands above it 20 m up |
+| Water, the wave | 24 to 68 m wide, 6 to 17 m high (a fifth more out of a lake), 19 m/s | fells and carries off trees, puts out fires, leaves mud; the lake is drawn on for it |
+| Fire, the sun | 1.5 to 6 m of fire over the hands, a burst of 13 to 36 m | a crater 5 to 16 m wide with melt in it, trees thrown flat or set alight, fire that spreads; a wave through it quenches it |
+| Air, the storm | 34 to 78 m high, 11 to 27 m across, 7 to 13 s, walks where the hand points | takes up 75 things at once, fire too, and throws them out |
+
 Whatever is asked about a place (near, ground_height, push_out, thing_hit) makes the chunks it needs, so the rules do not depend on what the view
 made beforehand; Wild makes one chunk a tick round whoever walks there. What one tick would be too short for is spread: a blast's teeth break four a
 tick, the sun's blast and burning follow its crater by a tick each, the peak's teeth stand a tick after the ground breaks. Broken rock: at most 160
@@ -32,6 +41,20 @@ boulders. Tests: `tests/sim/test_wild.gd`.
 | `thud` (at, k 0.05 to 2, thing, wet), `splash` (at, k), `wave_breaks` (at, k, dir) | |
 
 While a form lives the view reads it: `Great.pos, dir, side, size, height, t, life, data` (each form's `data` is written down over its code).
+
+## How it is shown
+
+| File | What |
+|---|---|
+| `presentation/wild/wild_view.gd` | `ArenaView.wild`. Ground in rings of tiles (made on workers), grass, water, sky, fires, dust; `dim(k)`: how dark the day gets before the blow and how the eye closes against it. |
+| `presentation/wild/wild_things.gd` | Trees, rocks, blocks, teeth: one MultiMesh for each model, level of detail and eighth of the horizon, dealt out on a worker. Trees throw the shadow of a plainer model. Models: `assets/wild/wild_kit.glb` (`tools/blender_env/build_wild.py`); a part that is missing gets a plain stand-in. |
+| `presentation/wild/great_fx.gd` | The forms themselves: `great_wave`, `great_veil` (spray off its crest), `great_stream` (ribbons of what is gathered), sun, funnel, bursts. |
+| `presentation/wild/film_cam.gd` | The lens. It follows the player and takes over as soon as a form is gathered: low, from behind, a longer lens the wider the screen, slow motion at the blow, bars. It goes round trees in the way, and gives the view back the moment somebody turns it. Reduced motion: it only follows. |
+
+The bodies: clips `great_<element>_hold` and `great_<element>` (`tools/blender/clips_great.py`), contact 0.24 s after letting go.
+
+Looking at it: `tools/scripts/godot.sh --render --resolution 860x360 -s res://dev/great_lab.gd -- --element=2 --at=2.2,4.2 --out=<dir>` (land, rules and
+lens without the game), `dev/wild_stills.gd` (the game), `--autoplay=show_open` and `FILM=tools/film/open.json tools/film/make_film.py` (the film).
 
 ## How it is heard and felt
 

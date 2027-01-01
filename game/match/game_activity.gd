@@ -195,6 +195,8 @@ func _begin(g: Game) -> void:
 	if quiet != null:
 		quiet.show_in(g)
 	land = OpenLand.new(g.world, g.player, g.progress) if OpenLand.is_id(g.scenario_id) and not attract else null
+	if land != null:
+		land.mind = g.mind
 	if not Answers.is_id(g.scenario_id):
 		_back = ""
 	if duel != null:

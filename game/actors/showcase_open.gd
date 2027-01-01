@@ -23,6 +23,8 @@ func bind(g: Game) -> void:
 	g.player.kit = g.progress.kit()
 	for key in OpenLand.LESSONS:
 		g.progress.seen[key] = true
+	if g.activity.land != null:
+		g.activity.land.mind = null           # the Warden only looks on
 	_put(g, g.player, EDGE, EDGE + Vector3(-10, 0, -2))
 	g.world.take_events()
 

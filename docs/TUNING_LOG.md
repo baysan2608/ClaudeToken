@@ -848,3 +848,15 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | GREAT button | 16 mm, 49 / 25 mm from the corner, 3 mm clear of every other | larger than Technique; not under a resting or striking thumb |
 | Controls in the land | 0.62 of the chosen opacity, gone over 1.4 s after 5 s untouched | a film, not a game |
 | Film bars | 2.39:1, at most 9 % of the height each, 0.8 s | an iPad would lose a third of its picture |
+
+## The great forms, larger and seen better
+
+| What | Before | Now | Why |
+|---|---|---|---|
+| Peak of the teeth | 12 to 30 m | 14 to 44 m | from 75 m away it stood a fifth of the picture high |
+| Wave | 5 to 13.5 m | 6 to 17 m (20 out of a lake) | |
+| Sun, burst, crater | 5 m, 27 m, 13 m | 6 m, 36 m, 16 m | the burst filled a third of a phone's width |
+| Lens of the film | 52 to 70 degrees upright whatever the screen | that at 16:10, longer on wider screens | 110 degrees across on a phone made everything small |
+| Trees before the lens | stood in the picture | it goes round them or nearer, leaves within 3 m give way | the first film was shot through a trunk |
+| Middle level of the trees | up to 2000 a picture | 85 | two lists were one and the same array |
+| Bodies | the heavy stone's clip for all four | two clips for each element | |

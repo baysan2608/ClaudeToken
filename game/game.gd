@@ -45,6 +45,7 @@ var world: CombatWorld
 var player: ActorState
 var opponent: ActorState
 var ai: AiBrain
+var mind: GreatMind               # the rival of the open land, in place of `ai`
 var pc := PlayerController.new()
 var fighters := {}
 var _rival_size := Vector2.ZERO      # half height and width of the frame round the locked rival, smoothed: _rival_frame()
@@ -342,7 +343,8 @@ func load_scenario(id: String) -> void:
 		var way: Vector3 = there[0] - there[1]
 		_stand(opponent, there[0], atan2(-way.x, -way.z))
 		_stand(player, there[1], atan2(way.x, way.z))
-	ai = AiBrain.new(world, opponent, r.ai_cfg, _seed + 7) if opponent else null
+	ai = AiBrain.new(world, opponent, r.ai_cfg, _seed + 7) if opponent and world.wild == null else null
+	mind = GreatMind.new(world, opponent, _seed + 7) if opponent and world.wild != null else null
 	_launcher = r.launcher
 	_launch_t = float(_launcher.get("delay", 1.5))
 	_launch_i = 0
@@ -1170,6 +1172,8 @@ func _physics_process(_dt: float) -> void:
 		intents[opponent.id] = dev.ai_intent(ai) if dev else ai.think(Sim.DT)
 		if coach:
 			coach.tame(intents[opponent.id], opponent)     # first run: no attacks before the guard lesson
+	elif mind:
+		intents[opponent.id] = mind.think(Sim.DT)
 	if Probe.on:
 		Probe.lap(&"ai")
 	_scenario_tick()
