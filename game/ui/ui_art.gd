@@ -7,6 +7,7 @@ extends RefCounted
 const ATLAS := preload("res://ui/art/ui_atlas.png")
 const CELL := 160.0
 const COLS := 12
+const LOW := 1024.0          # where the glyphs after the first three rows stand
 ## What is left of a glyph's cell all round. Its unit circle fills the rest: nothing next to it may come in with the
 ## small mipmaps, whose texels are as wide as this.
 const GLYPH_EDGE := 8.0
@@ -44,7 +45,8 @@ const SHADE := Color(0.030, 0.035, 0.045)
 
 
 static func glyph_region(glyph: int) -> Rect2:
-	return Rect2((glyph % COLS) * CELL, (glyph / COLS) * CELL, CELL, CELL).grow(-GLYPH_EDGE)
+	var row := glyph / COLS
+	return Rect2((glyph % COLS) * CELL, row * CELL if row < 3 else LOW + (row - 3) * CELL, CELL, CELL).grow(-GLYPH_EDGE)
 
 
 ## A glyph centred on `c` whose unit circle has radius `r`.

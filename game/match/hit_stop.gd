@@ -115,7 +115,9 @@ static func _can_merge(a: InputFrame, b: InputFrame) -> bool:
 		return false
 	if b.evade_pressed and a.evade_pressed:
 		return false
-	if b.tech_cancel and a.tech_released:
+	if b.great_pressed and (a.great_pressed or a.great_released):
+		return false
+	if b.tech_cancel and (a.tech_released or a.great_released):
 		return false
 	if b.element_select >= 0 and (a.attack_pressed or a.tech_pressed or a.guard_pressed or a.evade_pressed or a.element_select >= 0):
 		return false
@@ -134,12 +136,17 @@ static func _merge(a: InputFrame, b: InputFrame) -> void:
 	a.guard_released = a.guard_released or b.guard_released
 	a.evade_pressed = a.evade_pressed or b.evade_pressed
 	a.evade_held = b.evade_held
+	a.great_pressed = a.great_pressed or b.great_pressed
+	a.great_held = b.great_held
+	# The release tick carries the final aim (see below).
+	var aimed_release := a.tech_released or a.great_released
+	a.great_released = a.great_released or b.great_released
 	a.tech_pressed = a.tech_pressed or b.tech_pressed
 	a.tech_held = b.tech_held
 	a.tech_released = a.tech_released or b.tech_released
 	a.tech_cancel = a.tech_cancel or b.tech_cancel
 	# The release tick carries the final aim: keep it if the later frame no longer aims.
-	if b.tech_aim_active or not a.tech_released:
+	if b.tech_aim_active or not aimed_release:
 		a.tech_aim = b.tech_aim
 		a.tech_aim_active = b.tech_aim_active
 	if b.element_select >= 0:

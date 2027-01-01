@@ -136,6 +136,7 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 		var n := Finds.count(q.arena, progress.finds)
 		out.append({"id": id, "group": PracticePage.QUIET, "title": GameSettings.COURT_NAMES[q.arena], "subtitle": "", "kind": "quiet", "element": -1, "state": "done" if n.x == n.y else "open",
 			"medal": "", "locked": false, "arena": q.arena, "light": q.theme, "found": n.x, "of": n.y})
+	out.append({"id": OpenLand.ID, "group": OpenLand.TITLE, "title": OpenLand.TITLE, "subtitle": "", "kind": "open", "element": -1, "state": "open", "medal": "", "locked": false})
 	for s in LIST:
 		if s.has("challenge"):
 			var t := _practice_item(s, "Trials", "trial")

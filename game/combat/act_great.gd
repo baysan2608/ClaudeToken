@@ -21,6 +21,10 @@ static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) ->
 
 static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 	var d := inst.def
+	# Called off (Esc, a pad's cancel, the app put away): what was gathered is lost, never let loose by itself.
+	if it.tech_cancel and (inst.phase == ActionInst.P.STARTUP or inst.phase == ActionInst.P.CHARGE):
+		w.interrupt_action(a, "cancel")
+		return
 	match inst.phase:
 		ActionInst.P.STARTUP, ActionInst.P.CHARGE:
 			inst.data["face"] = w.aim_dir(a, it)

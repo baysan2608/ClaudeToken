@@ -22,6 +22,8 @@ extends Node
 ##   "rival_screen_pos": Vector2 or null, "rival_half": float (the locked opponent, whatever the marker frames: element
 ##     chips fade over either), "rival_framed": bool (the marker is on something else: brackets stay on the rival),
 ##   "hidden_controls": int (1 << TouchLayout.Id of controls that are not there yet, see TaughtControls),
+##   "great": bool (the open land: the GREAT button is there, the controls are faint and go when left alone),
+##   "great_power": float (0..1 while a great form is gathered, -1 otherwise; the ring round GREAT),
 ##   "focus": float (0..1, the gauge around the technique dial), "stunned": bool (dims what cannot act)
 
 signal paused_requested

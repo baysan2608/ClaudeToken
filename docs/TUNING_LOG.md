@@ -840,3 +840,11 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 |---|---|---|---|
 | Rock line and peak | the last rows reached who it was aimed at first, so the peak never struck them | rows leave who stands within the peak's reach to the peak | 30 to 92 damage and the high throw go to the one it rises under |
 | Lightning in open water | every river and lake was one pool | a current reaches 12 m from the strike | nobody 500 m off is hit |
+
+## The open land: its button and its screen
+
+| What | Value | Why |
+|---|---|---|
+| GREAT button | 16 mm, 49 / 25 mm from the corner, 3 mm clear of every other | larger than Technique; not under a resting or striking thumb |
+| Controls in the land | 0.62 of the chosen opacity, gone over 1.4 s after 5 s untouched | a film, not a game |
+| Film bars | 2.39:1, at most 9 % of the height each, 0.8 s | an iPad would lose a third of its picture |

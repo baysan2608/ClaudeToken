@@ -32,6 +32,8 @@ func _init(d: Dictionary, u: float, narrow: bool = false) -> void:
 		_lesson(l)
 	elif t.get("active", false):
 		_trial(t)
+	elif d.get("land", false):
+		_land()
 	elif not (d.get("quiet", {}) as Dictionary).is_empty():
 		_quiet(d.quiet)
 	else:
@@ -45,10 +47,20 @@ static func leave_word(d: Dictionary) -> String:
 		return "Leave run"
 	if (d.get("lesson", {}) as Dictionary).has("places"):
 		return "Leave the room"
+	if d.get("land", false):
+		return "Leave the land"
 	for q: Array in [["match", "Leave duel"], ["lesson", "Leave lesson"], ["trial", "Leave trial"]]:
 		if (d.get(q[0], {}) as Dictionary).get("active", false):
 			return q[1]
 	return "Title screen"
+
+
+## The open land: the four great forms, and the way to have it whole again.
+func _land() -> void:
+	add_child(MenuWidgets.section("Great forms", _u))
+	for e in UiStyle.ELEMENT_COUNT:
+		_row(MenuWidgets.Mark.new(e, UiStyle.element_color(e), 4.0 * _u), UiText.GREAT_FORMS[e])
+	_buttons([["Heal the land", "restart_pressed"]])
 
 
 ## The Quiet Hour: a riddle for each element, or what was told when it was opened.

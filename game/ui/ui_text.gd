@@ -181,6 +181,9 @@ const MOVES: Array = [
 		"Ride an updraft. Once learned, keep holding to glide.",
 		"A long dash the way you steer. Keep holding to ride the wind."],
 ]
+## The great form of each element, in the open land.
+const GREAT_FORMS: Array[String] = ["A line of rock teeth that ends in a peak.", "A wave as high as a house.",
+	"A falling sun. It leaves a crater.", "A storm that walks the way you face."]
 const MOVE_NAMES: Array[String] = ["Attack", "Guard", "Technique", "Evade"]
 
 
@@ -304,6 +307,8 @@ static func up_next(id: String, from: String = "") -> String:
 		return ""
 	if QuietHour.is_id(id):
 		return QuietHour.TITLE
+	if OpenLand.is_id(id):
+		return OpenLand.TITLE
 	if Answers.is_id(id):
 		return Answers.ATTACKS[Answers.attack_of(id)].name if Answers.attack_of(id) != "" else Answers.TITLE
 	if Gauntlet.is_id(id) and Gauntlet.fight_ahead(id) > 1:

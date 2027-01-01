@@ -16,6 +16,7 @@ const TOUCH_LEGEND: Array = [
 	[UiStyle.Glyph.EMBLEM, "Technique", "Hold, drag to aim, lift to release. Drag into Cancel to stop."],
 	[UiStyle.Glyph.DIAMOND_FILL, "Elements", "Tap one of the four chips to switch."],
 	[UiStyle.Glyph.TARGET, "Target", "Tap to lock on to the next opponent."],
+	[UiStyle.Glyph.GREAT, "Great form", "Open land only. Hold to gather, drag to aim, let go."],
 ]
 ## The three gauges at the top of the screen, below the controls on every tab but Gamepad, whose drawing fills the page.
 const GAUGE_LEGEND: Array = [
@@ -32,6 +33,7 @@ const KEY_ROWS: Array = [
 	[["SPACE"], "Evade", UiStyle.Glyph.EVADE],
 	[["L", "RIGHT CLICK"], "Technique. Hold, aim with the mouse, release", UiStyle.Glyph.EMBLEM],
 	[["1", "2", "3", "4"], "Earth, Water, Fire, Air", UiStyle.Glyph.DIAMOND_FILL],
+	[["R"], "Great form, in the open land. Hold, turn, release", UiStyle.Glyph.GREAT],
 	[["TAB"], "Next target", UiStyle.Glyph.TARGET],
 	[["ESC"], "Cancel a technique, otherwise pause", UiStyle.Glyph.PAUSE],
 	[["MIDDLE DRAG", "F1"], "Turn the camera with the mouse, toggle mouse look", UiStyle.Glyph.LOOK],
@@ -48,7 +50,7 @@ const PAD_NOTES: Array = [
 ## 0 = straight up or down from the control]. Each column is listed from top to bottom, so the leaders never cross.
 const PAD_CALLOUTS: Array = [
 	["{cancel}", "{cancel}", "Cancel", Vector2(-0.74, -0.56), 0.16, -1],
-	["Left stick", "L stick", "Move", Vector2(-0.62, -0.20), 0.19, -1],
+	["Left stick", "L stick", "Move, great", Vector2(-0.62, -0.20), 0.19, -1],
 	["D-pad", "D-pad", "Elements", Vector2(-0.28, 0.17), 0.17, -1],
 	["{tech}", "{tech}", "Technique", Vector2(0.66, -0.71), 0.16, 1],
 	["{guard}", "{guard}", "Guard", Vector2(0.74, -0.56), 0.16, 1],

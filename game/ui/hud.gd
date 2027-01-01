@@ -143,7 +143,19 @@ var _time := 0.0
 var _low_a := 0.0
 var _nofocus_a := 0.0
 var _turn_t := 0.0             # 1 .. 0 after turning the rival's matter: the Focus it paid lights up
-var quiet := false             # the Quiet Hour: nothing to read, only the place
+var quiet := false             # the Quiet Hour and the open land: nothing to read, only the place
+## The picture of a film while a great form is watched: this wide, by black bars of at most this share of the height each,
+## that come in over FILM_IN_S.
+const FILM_SHAPE := 2.39
+const FILM_MOST := 0.09
+const FILM_IN_S := 0.8
+const LAND_IN_S := 0.9           # the open land's quiet words come and go
+var _film := false
+var _film_k := 0.0
+var _land_line := ""
+var _land_said := ""             # the line that is on the screen, also while it goes
+var _land_control := -1          # TouchControls.HL_NONE
+var _land_a := 0.0
 var _gauge_a := 0.0            # the player's gauges as far as they are in, before easing
 var _rest_a := 0.0             # the rival's, the clock and the words: once the top of the screen is free
 var _balance_t := {}           # per actor id: s the balance bar still stands
@@ -185,6 +197,30 @@ func _ready() -> void:
 
 
 # --- public API --------------------------------------------------------------------------------
+
+## The camera's call: a great form is let loose (true), and it is over (false). `at_once` clears it with a new scenario.
+func film(on: bool, at_once: bool = false) -> void:
+	_film = on
+	if at_once:
+		_film_k = 1.0 if on else 0.0
+	if touch != null:
+		touch.film = on
+
+
+func film_on() -> bool:
+	return _film
+
+
+## How high each bar is on a picture of `view`.
+static func film_bar(view: Vector2) -> float:
+	return clampf((view.y - view.x / FILM_SHAPE) * 0.5, 0.0, view.y * FILM_MOST)
+
+
+## One quiet line at the foot of the picture (the open land's welcome), "" for none; the control it speaks of glows.
+func land_line(text: String, control: int = -1) -> void:
+	_land_line = text
+	_land_control = control
+
 
 func toast(text: String) -> void:
 	_toast = text
@@ -284,6 +320,8 @@ func _point() -> void:
 			var q: Array = steps[lesson_info.step]
 			var p := world.get_actor(player_id) if world else null
 			want = q[0] if int(q[1]) < 0 or p == null or p.element == int(q[1]) else TouchLayout.Id.ELEM_0 + int(q[1])
+	if _land_line != "" and not _film:
+		want = _land_control
 	if want != TouchControls.HL_NONE or _pointing:
 		touch.highlight = want
 	_pointing = want != TouchControls.HL_NONE
@@ -362,6 +400,13 @@ func _process(dt: float) -> void:
 	_feed_t = maxf(0.0, _feed_t - dt)
 	_turn_t = maxf(0.0, _turn_t - dt / 0.7)
 	_challenge_pop = maxf(0.0, _challenge_pop - dt * 0.8)
+	var real := dt / maxf(Engine.time_scale, 0.01)
+	_film_k = move_toward(_film_k, 1.0 if _film else 0.0, real / FILM_IN_S)
+	# A new line waits until the one before has gone.
+	var same := _land_line == _land_said
+	_land_a = move_toward(_land_a, 1.0 if same and _land_line != "" and not _film else 0.0, real / LAND_IN_S)
+	if not same and _land_a <= 0.0:
+		_land_said = _land_line
 	var p := world.get_actor(player_id) if world else null
 	if not banner_blocked:
 		if _banner_t > 0.0 and p != null and _engaged(p):
@@ -448,11 +493,66 @@ func _draw() -> void:
 	var p := world.get_actor(player_id)
 	if p == null:
 		return
+	if _film_k > 0.0:
+		_draw_film()
+	if _land_a > 0.0:
+		_draw_land_line()
 	if _gauge_a <= 0.0 and _rest_a <= 0.0 and not bars_visible():
 		return
 	_layout()
 	_draw_all(p)
 	_lay_ok = false                  # whoever asks after this frame gets them worked out anew
+
+
+## The bars slide in from above and below; with reduced motion they only darken into their places.
+func _draw_film() -> void:
+	var view := get_viewport_rect().size
+	var h := film_bar(view)
+	if h <= 0.0:
+		return
+	var out := h * (1.0 if _still() else ease(_film_k, -2.0))
+	var black := Color(0, 0, 0, _film_k if _still() else 1.0)
+	draw_rect(Rect2(0, 0, view.x, out), black)
+	draw_rect(Rect2(0, view.y - out, view.x, out), black)
+
+
+## The room for the open land's words: at the foot, as near the middle as the thumbs' controls that reach down there allow.
+func land_rect() -> Rect2:
+	var u := hud_unit(get_viewport())
+	var view := get_viewport_rect().size
+	var fs := UiStyle.type_px(UiStyle.T_BODY, u)
+	var font := UiStyle.body_font(true)
+	var foot := view.y - film_bar(view) * _film_k - 3.2 * u
+	var left := view.x * 0.12
+	var right := view.x * 0.88
+	if _touch_there():
+		var l := touch.get_layout()
+		var reach := foot - font.get_height(fs) * 3.0
+		var spots: Array[Vector3] = [Vector3(l.stick_ghost.x, l.stick_ghost.y, l.stick_radius * 1.1)]
+		for id in TouchLayout.COUNT:
+			if id != TouchLayout.Id.CANCEL and id != TouchLayout.Id.PAUSE:
+				spots.append(Vector3(l.centers[id].x, l.centers[id].y, l.radii[id]))
+		for c in spots:
+			if c.y + c.z < reach:
+				continue
+			if c.x < view.x * 0.5:
+				left = maxf(left, c.x + c.z + 2.0 * u)
+			else:
+				right = minf(right, c.x - c.z - 2.0 * u)
+	var w := minf(right - left, 88.0 * u)
+	var high := font.get_multiline_string_size(_land_said, HORIZONTAL_ALIGNMENT_CENTER, w, fs).y
+	return Rect2(clampf((view.x - w) * 0.5, left, right - w), foot - high, w, high)
+
+
+func _draw_land_line() -> void:
+	var u := hud_unit(get_viewport())
+	var r := land_rect()
+	var fs := UiStyle.type_px(UiStyle.T_BODY, u)
+	var font := UiStyle.body_font(true)
+	var at := r.position + Vector2(0, font.get_ascent(fs))
+	UiArt.plate(self, r.grow(1.2 * u), 0.46 * _land_a)
+	draw_multiline_string_outline(font, at, _land_said, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, -1, int(0.5 * u), Color(0, 0, 0, 0.45 * _land_a))
+	draw_multiline_string(font, at, _land_said, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, -1, Color(UiStyle.INK, 0.95 * _land_a))
 
 
 func _draw_all(p: ActorState) -> void:

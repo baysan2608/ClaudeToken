@@ -39,3 +39,15 @@ While a form lives the view reads it: `Great.pos, dir, side, size, height, t, li
 events, crowds of teeth, thuds and breakers are thinned to the strongest. 0.15 s of near silence (`AudioBuses.set_hush`) before each form is let
 loose and before the peak and the sun strike. `match/great_feel.gd`: tremble while gathering, one long pulse at the blow (weaker further off),
 rumble near wave and storm. Ambience `wild*` (`AmbiencePlaces`), music: the quiet bed, and `great` (all the drums) while a form lives.
+
+## In the hand and on the screen
+
+- The button GREAT (`TouchLayout.Id.GREAT`, there only in the land): hold, drag to aim, let go; a ring fills with the power. Keys: R.
+  Pad: left stick click or left trigger. The stick or the view also turns the aim. Cancel (Esc, the pad's cancel, a finger the system
+  takes) loses the gathered form.
+- `Hud.film(on, at_once)`: 2.39:1 bars (9 % of the height each at most), every control but GREAT fades; reduced motion: no slide.
+  The camera calls it when a great form is let loose and when it is over.
+- Nothing is on the screen but faint touch controls, gone after 5 s without a touch.
+- `match/open_land.gd`: straw figures come back 12 s after they came to rest far off or in water; three lines of welcome, each never
+  again once done.
+- Ways in: the title ("Open Land"), its card on the Practice page (three lights), `open_land`, `open_land@morning`, `open_land@storm`.

@@ -745,8 +745,8 @@ func test_the_first_start_menu_keeps_its_rows_on_screen() -> void:
 		for i in 3:
 			await host.process_frame
 		var safe := UiScale.safe_rect(vp)
-		check_eq(t._buttons.size(), 6, "%s: six rows" % sc)
-		check_eq(t._buttons[5].text, "COMFORT", "%s: comfort in place of the colours" % sc)
+		check_eq(t._buttons.size(), 7, "%s: seven entries" % sc)
+		check_eq(t._buttons[6].text, "COMFORT", "%s: comfort in place of the colours" % sc)
 		for b in t._buttons:
 			var r := b.get_global_rect()
 			check(safe.grow(0.5).encloses(r), "%s: '%s' inside the safe area (%s in %s)" % [sc, b.text, r, safe])

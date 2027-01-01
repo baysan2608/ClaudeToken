@@ -876,7 +876,7 @@ func test_title_menu_and_camera_hand_over() -> void:
 	check(_texts(t).has("CONTINUE") and _texts(t).has("Hold the Line lesson"), "Continue names what it leads to")
 	t.retarget("les_move", true)
 	check(_texts(t).has("PLAY") and not _texts(t).has("CONTINUE") and _texts(t).has("Footwork lesson"), "a first start says Play")
-	check_eq(t._buttons.size(), 6, "rebuilt, not doubled")
+	check_eq(t._buttons.size(), 7, "rebuilt, not doubled")
 	check(_texts(t).has("COMFORT") and not _texts(t).has("COLOURS"), "a first start offers comfort where the colours will stand")
 	var pages: Array = []
 	var went := [0]

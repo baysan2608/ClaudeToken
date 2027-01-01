@@ -734,6 +734,7 @@ func _rebuild_lists() -> void:
 	pr.chosen.connect(_on_practice_chosen)
 	pr.difficulty_picked.connect(_on_level)
 	pr.place_picked.connect(_on_place)
+	pr.land_light_picked.connect(_on_land_light)
 	pr.lab_mode_picked.connect(lab_mode_changed.emit)
 	_practice_box.add_child(pr)
 	_practice = pr
@@ -1173,6 +1174,12 @@ func _on_practice_chosen(id: Variant) -> void:
 func _on_place(court: String, light: String) -> void:
 	settings.court = court
 	settings.light = light
+	settings.changed.emit()
+	_queue_save()
+
+
+func _on_land_light(light: String) -> void:
+	settings.land_light = light
 	settings.changed.emit()
 	_queue_save()
 

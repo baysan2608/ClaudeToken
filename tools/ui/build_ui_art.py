@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the interface atlas game/ui/art/ui_atlas.png (2048x1024): element / action glyphs as white masks, the stone-and-bronze
+"""Draws the interface atlas game/ui/art/ui_atlas.png (2048x1184): element / action glyphs as white masks, the stone-and-bronze
 control discs, soft shades and gauges, and the four stones of matter that build_ui_matter.py renders (tools/ui/matter/).
 Everything is original geometry defined below. Region constants: game/ui/ui_art.gd.
 
@@ -11,13 +11,14 @@ import os
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-W, H, CELL, COLS = 2048, 1024, 160, 12
+W, H, CELL, COLS = 2048, 1184, 160, 12
+LOW = 1024                      # the glyphs after the first three rows stand under everything else
 SS = 6                          # supersampling
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "game", "ui", "art", "ui_atlas.png")
 
 GLYPHS = ["earth", "water", "fire", "air", "attack", "guard", "evade", "target", "pause", "cancel", "health", "balance",
           "focus", "flag", "lock", "check", "tap", "stick", "look", "settings", "chevron", "play", "path", "dev",
-          "grid", "reset", "exit", "drag", "key", "emblem", "bolt", "diamond", "diamond_fill", "book", "pad", "back"]
+          "grid", "reset", "exit", "drag", "key", "emblem", "bolt", "diamond", "diamond_fill", "book", "pad", "back", "great"]
 
 
 class G:
@@ -251,6 +252,15 @@ def draw(name, g):
         g.disc(0.58, -0.20, 0.09, 0)
 
 
+    elif name == "great":          # a peak that breaks out under a crown of light
+        g.poly([(-1.0, 0.86), (-0.50, 0.06), (-0.34, 0.24), (0.06, -0.46), (1.0, 0.86)])
+        g.poly([(0.06, -0.22), (0.26, 0.10), (0.12, 0.05), (0.02, 0.22), (-0.06, 0.04), (-0.14, 0.09)], 0)
+        for a in (-160, -125, -90, -55, -20):
+            c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+            r0, r1 = 0.66, 1.0 if a == -90 else 0.94
+            g.line([(0.06 + c * r0, -0.04 + s * r0), (0.06 + c * r1, -0.04 + s * r1)], 0.13)
+
+
 def white(mask):
     im = Image.new("RGBA", mask.size, (255, 255, 255, 0))
     im.putalpha(mask)
@@ -358,7 +368,8 @@ def main():
     for i, name in enumerate(GLYPHS):
         g = G()
         draw(name, g)
-        at.paste(white(g.im.resize((CELL, CELL), Image.LANCZOS)), (i % COLS * CELL, i // COLS * CELL))
+        row = i // COLS
+        at.paste(white(g.im.resize((CELL, CELL), Image.LANCZOS)), (i % COLS * CELL, row * CELL if row < 3 else LOW + (row - 3) * CELL))
     # Threat arrow, pointing up: a barbed head on a tapering tail, 1.6 times as long as wide, so no turn of it can be
     # taken for another. ARROW_EDGE is the same outline, thicker, drawn dark underneath. Both are the middle 128 of a
     # 160 cell. UiArt.ARROW_WIDTH: half width by half height.

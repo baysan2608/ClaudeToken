@@ -91,6 +91,10 @@ var tech_tap: bool = false
 ## (ArenaView.themes_for); a light the court does not know becomes its first one.
 const COURTS: Array[String] = ["lab", "cistern", "kiln"]
 const COURT_NAMES := {"lab": "Quarter", "cistern": "Cistern", "kiln": "Kiln"}
+## The light the open land is walked in (ArenaView.themes_for("wild")).
+var land_light: String = "dusk":
+	set(v):
+		land_light = v if v in ArenaView.themes_for("wild") else "dusk"
 const LIGHT_NAMES := {"dusk": "Dusk", "morning": "Morning", "storm": "Storm", "night": "Night"}
 const FREE_PLAY: Array[String] = ["spar", "molten_exchange"]
 var court: String = "lab":
@@ -150,6 +154,7 @@ static func load_from(path: String = PATH) -> GameSettings:
 	s.tech_tap = _b(cfg, "assist", "tech_tap", s.tech_tap)
 	s.court = str(cfg.get_value("practice", "court", s.court))
 	s.light = str(cfg.get_value("practice", "light", s.light))
+	s.land_light = str(cfg.get_value("practice", "land_light", s.land_light))
 	s.show_debug = _b(cfg, "debug", "show_debug", s.show_debug)
 	s.coach_hints = _b(cfg, "help", "coach_hints", s.coach_hints)
 	return s
@@ -165,7 +170,7 @@ func save(path: String = "") -> int:
 			"reduced_motion": reduced_motion, "text_size": text_size, "slowmo_assist": slowmo_assist},
 		"sound": {"music_volume": music_volume, "sfx_volume": sfx_volume},
 		"assist": {"fight_speed": fight_speed, "guard_tap": guard_tap, "tech_tap": tech_tap},
-		"practice": {"court": court, "light": light},
+		"practice": {"court": court, "light": light, "land_light": land_light},
 		"debug": {"show_debug": show_debug},
 		"help": {"coach_hints": coach_hints}})
 
@@ -203,6 +208,7 @@ func reset_to_defaults() -> void:
 	tech_tap = false
 	court = "lab"
 	light = "dusk"
+	land_light = "dusk"
 	coach_hints = true
 	changed.emit()
 
@@ -230,6 +236,7 @@ func copy_from(o: GameSettings) -> void:
 	tech_tap = o.tech_tap
 	court = o.court
 	light = o.light
+	land_light = o.land_light
 	coach_hints = o.coach_hints
 
 
@@ -256,6 +263,7 @@ func equals(o: GameSettings) -> bool:
 		and tech_tap == o.tech_tap
 		and court == o.court
 		and light == o.light
+		and land_light == o.land_light
 		and coach_hints == o.coach_hints
 	)
 

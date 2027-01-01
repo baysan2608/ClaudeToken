@@ -172,6 +172,9 @@ func _tour() -> void:
 		g.load_scenario(id)
 		for i in 5:
 			await host.process_frame
+	g.load_scenario(OpenLand.ID)
+	for i in 5:
+		await host.process_frame
 	for page in SettingsPanel.Page.size():
 		g.open_menu(page)
 		await host.process_frame
@@ -291,7 +294,7 @@ func _step() -> void:
 ## One step towards the end of a duel. False: this time something else may happen.
 func _bout_goes_on() -> bool:
 	if not _bout:
-		if frames < _pupil_until and (g.activity.lesson != null or g.activity.answers != null) and g.hub.controls_shown():
+		if frames < _pupil_until and (g.activity.lesson != null or g.activity.answers != null or g.activity.land != null) and g.hub.controls_shown():
 			if rng.randf() < 0.8:
 				_use_a_control()
 			else:
@@ -356,7 +359,12 @@ func _end_bout() -> void:
 		_did("walks about in " + id)
 		g._on_practice_selected(id)
 		_pupil_until = frames + 900
-	elif then < 0.75:
+	elif then < 0.62:
+		var id := OpenLand.start_id(ArenaView.themes_for("wild")[rng.randi() % 3])
+		_did("walks the open land, " + id)
+		g._on_practice_selected(id)
+		_pupil_until = frames + 900
+	elif then < 0.8:
 		var ids := TrainingPath.LESSONS.map(func(l: Dictionary) -> String: return l.id)
 		var id: String = ids[rng.randi() % ids.size()]
 		_did("takes the lesson " + id)
@@ -550,12 +558,14 @@ func _use_a_control() -> void:
 		_finger(at, 10 + rng.randi() % 100, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.5, 6.0))
 		return
 	var id := rng.randi() % TouchLayout.Id.PAUSE
+	if g.world.wild != null and rng.randf() < 0.18:
+		id = TouchLayout.Id.GREAT         # gathered for a while and let go
 	_did("control %d" % id)
 	_finger(l.centers[id], 1 + rng.randi() % (8 if rng.randf() < 0.6 else 90), Vector2.from_angle(rng.randf() * TAU) * (rng.randf_range(0.0, 5.0) if rng.randf() < 0.4 else 0.0))
 
 
 func _use_keys() -> void:
-	var keys := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_J, KEY_K, KEY_L, KEY_SPACE, KEY_SHIFT, KEY_1, KEY_2, KEY_3, KEY_4, KEY_Q, KEY_E, KEY_TAB, KEY_F, KEY_H, KEY_R]
+	var keys := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_J, KEY_K, KEY_L, KEY_SPACE, KEY_SHIFT, KEY_1, KEY_2, KEY_3, KEY_4, KEY_Q, KEY_E, KEY_TAB, KEY_F, KEY_H, KEY_R, KEY_R]
 	_key(keys[rng.randi() % keys.size()], 1 + rng.randi() % 50)
 	if rng.randf() < 0.1:
 		_key(KEY_ESCAPE, 2)
@@ -846,7 +856,7 @@ func _state_word() -> String:
 
 func _held(f: InputFrame) -> String:
 	var out := PackedStringArray()
-	for k: String in ["attack_held", "guard_held", "tech_held", "tech_aim_active", "evade_held"]:
+	for k: String in ["attack_held", "guard_held", "tech_held", "tech_aim_active", "evade_held", "great_held"]:
 		# With the assists a tap holds these until the next one.
 		if f.get(k) and not (g.settings.guard_tap if k == "guard_held" else g.settings.tech_tap and k.begins_with("tech")):
 			out.append(k)

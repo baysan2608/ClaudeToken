@@ -99,7 +99,7 @@ func lines(tier: int, share: float, screen: Vector2i) -> PackedStringArray:
 			continue
 		var at := key.split("/")
 		out.append("%s, %s, %s played: %.0f pictures a second, 99 of 100 within %.1f ms, longest %.0f ms (at %s), %d late, %d of them hitches" % [
-			GameSettings.COURT_NAMES.get(at[0], at[0]), String(GameSettings.LIGHT_NAMES.get(at[-1], at[-1])).to_lower(), UiText.clock(c.ms / 1000.0),
+			OpenLand.TITLE if at[0] == "wild" else GameSettings.COURT_NAMES.get(at[0], at[0]), String(GameSettings.LIGHT_NAMES.get(at[-1], at[-1])).to_lower(), UiText.clock(c.ms / 1000.0),
 			c.n * 1000.0 / c.ms, under(key, 0.99), c.longest, UiText.clock(c.at), c.late, c.hitches])
 	return out
 

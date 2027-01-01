@@ -393,7 +393,8 @@ func load_scenario(id: String) -> void:
 	_update_challenge_text()
 	cam.arena = world.arena
 	cam.alone = QuietHour.is_id(scenario_id)
-	hud.quiet = cam.alone
+	hud.quiet = cam.alone or OpenLand.is_id(scenario_id)
+	hud.film(false, true)
 	var look := opponent.pos if opponent else player.pos + Vector3(0, 0, -5)
 	if world.actors.size() > 1 and opponent == null:
 		look = world.actors[1].pos
@@ -801,7 +802,7 @@ func _update_overview() -> void:
 	hub.settings_panel.set_overview({"skip_to": after if after != scenario_id else "",
 		"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
 		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device,
-		"quiet": activity.quiet.page() if activity.quiet != null else {}})
+		"quiet": activity.quiet.page() if activity.quiet != null else {}, "land": OpenLand.is_id(scenario_id)})
 
 
 ## The HUD is there in play: not over the title or its demonstration, not under the menu, not in the lab's free camera.
@@ -948,6 +949,7 @@ func _show_title() -> void:
 	add_child(layer)
 	layer.add_child(title)
 	title.continue_requested.connect(leave_title)
+	title.land_requested.connect(func() -> void: leave_title(OpenLand.start_id(settings.land_light)))
 	title.page_requested.connect(func(page: int) -> void:
 		if not title.is_leaving():
 			hub.settings_panel.open_page(page))
@@ -1078,8 +1080,8 @@ func _quit_to_title() -> void:
 func _teach() -> void:
 	if coach == null or activity.attract or (title and not title.is_leaving()):
 		return
-	if activity.duel != null or activity.lesson != null or activity.trial_info(self).active:
-		coach.stop(false)
+	if activity.duel != null or activity.lesson != null or activity.trial_info(self).active or OpenLand.is_id(scenario_id):
+		coach.stop(false)          # the open land says its own few words (OpenLand)
 	else:
 		coach.start()
 
@@ -1233,16 +1235,17 @@ func _ko_tick() -> bool:
 			_down.erase(a.id)
 			continue
 		var t: float = _down.get(a.id, 0.0)
+		var stays := a.is_dummy or world.wild != null      # in the open land nothing is ever set up anew: what is broken stays broken
 		if t == 0.0:
 			world._stagger(a, "knockdown", DUMMY_REVIVE_S if a.is_dummy else KO_RESET_S + 0.5, {})
 			if not a.is_dummy:
 				hud.toast("You're down" if a == player else "%s down" % a.name)
 		t += Sim.DT
 		_down[a.id] = t
-		if a.is_dummy and t >= DUMMY_REVIVE_S:
+		if stays and t >= (DUMMY_REVIVE_S if a.is_dummy else KO_RESET_S):
 			a.health = Sim.HEALTH_MAX
 			_down.erase(a.id)
-		elif not a.is_dummy and t >= KO_RESET_S:
+		elif not stays and t >= KO_RESET_S:
 			var n := _challenge_n
 			activity.keep_lesson()
 			load_scenario(scenario_id)
@@ -1527,6 +1530,9 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	var ctx := {"element": player.element, "unlocked_elements": unlocked, "tech_label": label,
 		"tech_available": ok, "holding": held != null, "focus": player.focus / Sim.FOCUS_MAX, "stunned": player.stun > 0.0}
 	ctx["hidden_controls"] = _hidden_controls()
+	ctx["great"] = world.wild != null
+	var form := player.action
+	ctx["great_power"] = float(form.data.power) if form != null and form.id == "great" and (form.phase == ActionInst.P.STARTUP or form.phase == ActionInst.P.CHARGE) else -1.0
 	ctx.merge(attack_ring_context(player))
 	ctx["tech_running"] = player.buffered == "tech" or (player.action != null and player.action.id.ends_with("_tech") and player.action.phase != ActionInst.P.RECOVERY)
 	var rival := {"target_screen_pos": null}

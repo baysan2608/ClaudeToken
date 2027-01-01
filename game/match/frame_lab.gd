@@ -177,7 +177,7 @@ static func hidden(rig: CameraRig, p: Vector3, o: Vector3, l: TouchLayout) -> St
 			var px := Vector2((q.x + 1.0) * 0.5, (1.0 - q.y) * 0.5) * l.viewport_size
 			var gone := absf(q.x) > 1.0 or absf(q.y) > 1.0
 			for id in TouchLayout.COUNT:
-				gone = gone or (id != TouchLayout.Id.CANCEL and px.distance_to(l.centers[id]) < l.radii[id])
+				gone = gone or (id != TouchLayout.Id.CANCEL and id != TouchLayout.Id.GREAT and px.distance_to(l.centers[id]) < l.radii[id])
 			if gone:
 				out += 1
 			elif me.has_point(q):

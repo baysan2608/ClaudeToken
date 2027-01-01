@@ -1,7 +1,7 @@
 class_name TouchControls
 extends Control
 ## Full-rect gameplay touch overlay: floating movement stick, camera drag,
-## ATTACK / GUARD / EVADE / TECHNIQUE buttons, element chips, pause and
+## ATTACK / GUARD / EVADE / TECHNIQUE buttons (and GREAT in the open land), element chips, pause and
 ## target-cycle buttons.
 ##
 ## Finger ownership is decided at touch-down and kept until release/cancel:
@@ -46,6 +46,15 @@ const FOCUS_SHOWN := 0.30
 const CHIP_VEIL := 0.35
 ## How far the glowing ring around the resting stick reaches, in stick radii.
 const GHOST_REACH := 1.06
+## The open land: the controls are faint there, and after LAND_IDLE_S without a touch they are gone over LAND_GO_S. They
+## are back at once with the next touch.
+const LAND_FAINT := 0.62
+const LAND_IDLE_S := 5.0
+const LAND_GO_S := 1.4
+## A great form is let loose and watched (Hud.film): all but GREAT go and come in this long.
+const FILM_FADE_S := 0.45
+## The light of a full GREAT ring pulses this often a second.
+const FULL_PULSE := 1.1
 ## A control that has just been taught glows for this long, three slow pulses.
 const NEW_S := 2.7
 ## `highlight` values besides TouchLayout.Id: nothing, or the movement stick.
@@ -164,6 +173,29 @@ var _in := 0.0                   # 0..1 while the controls come in from the edge
 var _leaving: Tween = null
 var _thumbs: Control = null       # _draw_thumbs
 var _drift: MatterDrift
+## Something on the screen is pointing at the controls (the open land's first words): they do not fade while it does.
+var keep_shown := false:
+	set(v):
+		if v != keep_shown:
+			keep_shown = v
+			_wake()
+## A great form is being watched (Hud.film).
+var film := false
+var _land := 1.0                 # 0..1: how far the open land's controls are there (idle)
+var _idle := 0.0
+var _others := 1.0               # 0..1: all but GREAT, while a film runs
+var _ctx_great := false          # GREAT is there: the open land
+var _ctx_power := -1.0           # 0..1 while a great form is gathered, -1 otherwise
+var _full_t := 0.0
+
+# --- great form ----------------------------------------------------------------------------------
+var _great_finger := -1
+var _great_origin := Vector2.ZERO
+var _great_pos := Vector2.ZERO
+var _great_aim := Vector2.ZERO
+var _great_aim_active := false
+var _l_great_pressed := false
+var _l_great_released := false
 ## The player holds the touch layout, on show or not right now (PlayerInputHub.touch_in_use): the HUD places its words by it
 ## from their first frame.
 var in_use := false
@@ -298,6 +330,17 @@ func set_context(ctx: Dictionary) -> bool:
 		var st := bool(ctx["stunned"])
 		changed = changed or st != _ctx_stunned
 		_ctx_stunned = st
+	if ctx.has("great"):
+		var there := bool(ctx["great"])
+		if there != _ctx_great:
+			_ctx_great = there
+			_wake()
+			changed = true
+	if ctx.has("great_power"):
+		var gp := float(ctx["great_power"])
+		gp = -1.0 if gp < 0.0 else roundf(minf(gp, 1.0) * 100.0) / 100.0
+		changed = changed or gp != _ctx_power
+		_ctx_power = gp
 	if ctx.has("hidden_controls"):
 		var hid := int(ctx["hidden_controls"])
 		if hid != _ctx_hidden:
@@ -354,7 +397,25 @@ func _chip_over(e: int, at: Vector2, half: Vector2) -> bool:
 
 ## False while a new player has not been shown control `id` (TouchLayout.Id) yet.
 func is_there(id: int) -> bool:
-	return _ctx_hidden & (1 << id) == 0
+	return _hidden() & (1 << id) == 0
+
+
+## The controls that take no touch and are not drawn (1 << TouchLayout.Id). GREAT is nowhere but in the open land.
+func _hidden() -> int:
+	return _ctx_hidden if _ctx_great else _ctx_hidden | (1 << TouchLayout.Id.GREAT)
+
+
+## The open land's controls are all there again.
+func _wake() -> void:
+	_idle = 0.0
+	if _land < 1.0:
+		_land = 1.0
+		_redraw()
+
+
+## How far the controls are there (tests, screenshots).
+func shown_share() -> float:
+	return _land
 
 
 func is_element_unlocked(e: int) -> bool:
@@ -427,6 +488,16 @@ func fill_frame(f: InputFrame) -> void:
 		_tech_aim = Vector2.ZERO
 		_tech_aim_active = false
 
+	f.great_pressed = _l_great_pressed
+	f.great_released = _l_great_released
+	f.great_held = _great_finger != -1
+	if not tech_active and not _l_tech_released and (f.great_held or _l_great_released):
+		f.tech_aim = _great_aim
+		f.tech_aim_active = _great_aim_active
+	if not f.great_held:
+		_great_aim = Vector2.ZERO
+		_great_aim_active = false
+
 	f.element_select = _l_element
 	f.target_cycle = _l_target
 	f.pause_pressed = _l_pause
@@ -436,6 +507,8 @@ func fill_frame(f: InputFrame) -> void:
 	_l_guard_pressed = false
 	_l_guard_released = false
 	_l_evade = false
+	_l_great_pressed = false
+	_l_great_released = false
 	_l_tech_pressed = false
 	_l_tech_released = false
 	_l_tech_cancel = false
@@ -464,6 +537,7 @@ func release_all(cancelled: bool = true) -> void:
 		_tech_finger = -1
 		_tech_cancelled = false
 	_tech_latch = false
+	_great_finger = -1
 	_redraw()
 
 
@@ -599,6 +673,23 @@ func _mark_handled() -> void:
 func _process(delta: float) -> void:
 	var reduced := settings != null and settings.reduced_motion
 	var dirty := false
+	var real := delta / maxf(Engine.time_scale, 0.01)
+	var others := 0.0 if film else 1.0
+	if _others != others:
+		_others = others if reduced else move_toward(_others, others, real / FILM_FADE_S)
+		dirty = true
+	if _ctx_great and not keep_shown and active_finger_count() == 0 and is_visible_in_tree():
+		_idle += real
+		if _idle >= LAND_IDLE_S and _land > 0.0:
+			_land = 0.0 if reduced else move_toward(_land, 0.0, real / LAND_GO_S)
+			dirty = true
+	else:
+		_idle = 0.0
+	if _ctx_power >= 1.0:
+		_full_t += real
+		dirty = dirty or not reduced
+	else:
+		_full_t = 0.0
 	if _in < 1.0 and is_visible_in_tree():
 		_in = 1.0 if reduced else move_toward(_in, 1.0, delta / maxf(Engine.time_scale, 0.01) / Hud.GAUGES_IN_S)
 		dirty = true
@@ -671,12 +762,13 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 		# Index re-used without an up event: treat the old finger as cancelled.
 		_release_finger(idx, true, _f_pos[idx])
 	_f_pos[idx] = pos
+	_wake()
 	# Second tap on the cancel chip while a technique is held.
 	if _tech_finger != -1 and not _tech_cancelled and _layout.in_cancel_zone(pos):
 		_cancel_technique()
 		_role[idx] = ROLE_DEAD
 		return
-	var hit := _layout.hit_test(pos, _ctx_hidden)
+	var hit := _layout.hit_test(pos, _hidden())
 	if hit != TouchLayout.NONE:
 		_press_button(idx, hit, pos)
 	elif _layout.is_stick_side(pos):
@@ -706,6 +798,8 @@ func _touch_drag(idx: int, pos: Vector2) -> void:
 		ROLE_BUTTON:
 			if _f_btn[idx] == TouchLayout.Id.TECH and idx == _tech_finger:
 				_update_tech_aim(pos)
+			elif _f_btn[idx] == TouchLayout.Id.GREAT and idx == _great_finger:
+				_update_great_aim(pos)
 
 
 func _touch_up(idx: int, pos: Vector2, cancelled: bool) -> void:
@@ -732,6 +826,13 @@ func _release_finger(idx: int, cancelled: bool, pos: Vector2) -> void:
 			match id:
 				TouchLayout.Id.ATTACK:
 					_l_attack_released = true
+				TouchLayout.Id.GREAT:
+					if idx == _great_finger:
+						_great_finger = -1
+						if cancelled:
+							_l_tech_cancel = true        # never let loose by a lost finger
+						else:
+							_l_great_released = true
 				TouchLayout.Id.GUARD:
 					if _guard_latch:
 						if cancelled:
@@ -770,12 +871,23 @@ func _press_button(idx: int, id: int, pos: Vector2) -> void:
 		_role[idx] = ROLE_DEAD
 		return
 	# Attacking, evading or working the technique lowers a tapped Guard; evading or guarding ends a tapped technique.
-	if id == TouchLayout.Id.ATTACK or id == TouchLayout.Id.EVADE or id == TouchLayout.Id.TECH:
+	if id == TouchLayout.Id.ATTACK or id == TouchLayout.Id.EVADE or id == TouchLayout.Id.TECH or id == TouchLayout.Id.GREAT:
 		_drop_guard()
 	if id == TouchLayout.Id.EVADE or id == TouchLayout.Id.GUARD:
 		_drop_tech()
 	var tech_live := _tech_finger != -1 and not _tech_cancelled
 	match id:
+		TouchLayout.Id.GREAT:
+			if tech_live:
+				_cancel_technique()      # both hands on the great form
+			_own_button(idx, id)
+			_great_finger = idx
+			_great_origin = pos
+			_great_pos = pos
+			_great_aim = Vector2.ZERO
+			_great_aim_active = false
+			_l_great_pressed = true
+			Haptics.play("light")
 		TouchLayout.Id.ATTACK:
 			_own_button(idx, id)
 			_l_attack_pressed = true
@@ -818,7 +930,7 @@ func _press_button(idx: int, id: int, pos: Vector2) -> void:
 			_own_button(idx, id)
 		_:
 			var e := id - TouchLayout.Id.ELEM_0
-			if e < 0 or e >= UiStyle.ELEMENT_COUNT or tech_live or not is_element_unlocked(e):
+			if e < 0 or e >= UiStyle.ELEMENT_COUNT or tech_live or _great_finger != -1 or not is_element_unlocked(e):
 				_role[idx] = ROLE_DEAD
 				return
 			_own_button(idx, id)
@@ -887,6 +999,14 @@ func _update_tech_aim(pos: Vector2) -> void:
 		_cancel_technique()
 
 
+func _update_great_aim(pos: Vector2) -> void:
+	_great_pos = pos
+	var d := pos - _great_origin
+	_great_aim = (Vector2(d.x, -d.y) / _layout.aim_radius).limit_length(1.0)
+	if not _great_aim_active and d.length() > maxf(AIM_ACTIVE_PX, AIM_ACTIVE_MM * _layout.ppm):
+		_great_aim_active = true
+
+
 func _cancel_technique() -> void:
 	if _tech_finger == -1 or _tech_cancelled:
 		return
@@ -907,7 +1027,8 @@ func _cancel_technique() -> void:
 # element's colour; every state also changes shape or fill, so nothing depends on colour alone.
 
 func _opacity() -> float:
-	return settings.control_opacity if settings != null else 0.8
+	var base := settings.control_opacity if settings != null else 0.8
+	return base * LAND_FAINT * _land if _ctx_great else base
 
 
 func _draw() -> void:
@@ -916,6 +1037,9 @@ func _draw() -> void:
 	var tech_live := _tech_finger != -1 and not _tech_cancelled
 
 	draw_set_transform(_slide())
+	# GREAT stands while its form is watched; the rest steps out of the picture.
+	var great_op := ((settings.control_opacity if settings != null else 0.8) * LAND_FAINT if film else _opacity()) * _in
+	op *= _others
 	for i in TouchLayout.COUNT:
 		if _new[i] > 0.0:
 			_draw_new(i)
@@ -929,6 +1053,7 @@ func _draw() -> void:
 	_draw_technique(op)
 	_draw_dial(TouchLayout.Id.TARGET, UiStyle.Glyph.TARGET, "", op, 1.0)
 	_draw_dial(TouchLayout.Id.PAUSE, UiStyle.Glyph.PAUSE, "", op, 1.0)
+	_draw_great(great_op)
 	_draw_highlight()
 	draw_set_transform(Vector2.ZERO)
 	_draw_tech_aim()
@@ -952,7 +1077,7 @@ func selected_chip() -> Dictionary:
 	var id := TouchLayout.Id.ELEM_0 + _ctx_element
 	var there := is_there(id) and _ctx_unlocked[_ctx_element] == 1
 	return {"element": _ctx_element, "at": _layout.centers[id] + _slide(), "r": _layout.radii[id] * 0.95 * _press_scale(_vis_press[id]),
-		"a": _opacity() * _in * _come(id) * _chip_dim(_ctx_element) if there else 0.0}
+		"a": _opacity() * _in * _others * _come(id) * _chip_dim(_ctx_element) if there else 0.0}
 
 
 ## 0..1 as far as the CANCEL zone is up.
@@ -982,7 +1107,7 @@ func _redraw() -> void:
 
 ## The stick and the camera's finger, under the dials: they move in nearly every frame, the dials hardly ever.
 func _draw_thumbs() -> void:
-	var op := _opacity() * _in
+	var op := _opacity() * _in * _others
 	_draw_stick(op)
 	_draw_camera_touch(op)
 
@@ -1111,6 +1236,40 @@ func _draw_technique(op: float) -> void:
 		_draw_label(_ctx_label, c + Vector2(0, r * 0.62), Color(UiStyle.INK, minf(1.0, a * 1.15) * lerpf(ok, 1.0, 0.45)), r * 1.72)
 
 
+## GREAT: a larger stone of the matter in hand in a double rim, the peak and its crown on it. While the form is gathered a
+## ring fills round it; full, it breathes light.
+func _draw_great(op: float) -> void:
+	var id := TouchLayout.Id.GREAT
+	if not is_there(id):
+		return
+	var c := _layout.centers[id]
+	var p := _vis_press[id]
+	var r := _layout.radii[id] * _press_scale(p)
+	var col := UiStyle.element_color(_ctx_element)
+	var ready := 0.45 if _ctx_stunned else 1.0
+	var a := lerpf(op, 1.0, p)
+	var full := _ctx_power >= 1.0 and p > 0.0
+	if full:
+		var k := 1.0 if settings != null and settings.reduced_motion else 0.5 - 0.5 * cos(_full_t * TAU * FULL_PULSE)
+		UiArt.round_part(self, UiArt.GLOW, c, r * (1.55 + 0.25 * k), Color(col.lightened(0.35), 0.45 + 0.35 * k), 0.62)
+	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a * lerpf(ready, 1.0, 0.4)))
+	UiArt.matter(self, _ctx_element, c, r * 0.90, (UNLIT[_ctx_element] + 0.10 + 0.34 * p) * ready, a * ready)
+	UiArt.round_part(self, UiArt.RING, c, r, Color(UiStyle.BRONZE_HI, a))
+	UiArt.round_part(self, UiArt.RING, c, r * 0.86, Color(col.lightened(0.35), a * 0.9 * ready))
+	var ink := Color(UiStyle.INK, minf(1.0, a * 1.2) * ready)
+	var strong := settings != null and settings.strong_labels
+	UiStyle.draw_glyph(self, UiStyle.Glyph.GREAT, c - Vector2(0, r * 0.16 if strong else 0.0), r * (0.46 if strong else 0.58), ink, 0.5)
+	if strong:
+		_draw_label("GREAT", c + Vector2(0, r * 0.62), ink, r * 1.6)
+	if p > 0.0 and _ctx_power >= 0.0:
+		var gr := r * 1.17
+		var w := maxf(3.0, 0.9 * _layout.ppm)
+		draw_arc(c, gr, 0.0, TAU, 64, Color(0.03, 0.035, 0.045, 0.55), w * 1.4, true)
+		draw_arc(c, gr, -PI * 0.5, -PI * 0.5 + TAU * maxf(_ctx_power, 0.004), 72, col.lightened(0.5 if full else 0.15), w, true)
+		if full:
+			UiArt.round_part(self, UiArt.HALO, c, gr, Color(col.lightened(0.3), 0.9), UiArt.DISH_R)
+
+
 ## Element chips: a stone of the matter itself with its sign in bone white, so the shape tells them apart without colour.
 ## Selected = in full light, with a bone-white ring. The others = half dark. Locked = padlock on a dark one.
 func _draw_chip(e: int, op: float) -> void:
@@ -1173,16 +1332,20 @@ func _draw_highlight() -> void:
 
 
 func _draw_tech_aim() -> void:
-	if _tech_finger < 0 or _tech_cancelled:
-		return
+	if _tech_finger >= 0 and not _tech_cancelled:
+		_draw_aim(_tech_origin, _tech_pos, _tech_aim_active, _layout.radii[TouchLayout.Id.TECH])
+	if _great_finger >= 0:
+		_draw_aim(_great_origin, _great_pos, _great_aim_active, _layout.radii[TouchLayout.Id.GREAT])
+
+
+func _draw_aim(o: Vector2, finger: Vector2, active: bool, button: float) -> void:
 	var col := UiStyle.element_color(_ctx_element).lightened(0.15)
-	var o := _tech_origin
 	var r := _layout.aim_radius
 	UiArt.round_part(self, UiArt.HALO, o, r, Color(col, 0.60), UiArt.DISH_R)
-	var d := _tech_pos - o
+	var d := finger - o
 	if d.length() > r:
 		d = d.normalized() * r
-	if d.length() > _layout.radii[TouchLayout.Id.TECH] * 0.5:
+	if d.length() > button * 0.5:
 		# Aim wedge on the ring plus a dotted lead to the finger.
 		var n := d.normalized()
 		for i in range(1, 6):
@@ -1192,7 +1355,7 @@ func _draw_tech_aim() -> void:
 		var box := Rect2(-s * 0.5 * UiArt.ARROW_WIDE, -s * 0.5, s * UiArt.ARROW_WIDE, s)
 		draw_set_transform(o + n * r, n.angle() + PI * 0.5, Vector2.ONE)
 		UiArt.part(self, UiArt.ARROW_EDGE, box, Color(0.03, 0.035, 0.045, 0.6))
-		UiArt.part(self, UiArt.ARROW, box, Color(col, 0.95 if _tech_aim_active else 0.45))
+		UiArt.part(self, UiArt.ARROW, box, Color(col, 0.95 if active else 0.45))
 		draw_set_transform(Vector2.ZERO)
 
 

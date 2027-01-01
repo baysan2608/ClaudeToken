@@ -13,8 +13,8 @@ extends RefCounted
 ## Nothing but the (transient) cancel zone comes near the middle of a phone, where the opponent stands. Tablets are held
 ## higher up their sides, so there the cluster and the stick ghost ride up with the hands (GRIP_*).
 
-enum Id { ATTACK, GUARD, EVADE, TECH, TARGET, PAUSE, ELEM_0, ELEM_1, ELEM_2, ELEM_3, CANCEL }
-const COUNT := 11
+enum Id { ATTACK, GUARD, EVADE, TECH, TARGET, PAUSE, ELEM_0, ELEM_1, ELEM_2, ELEM_3, CANCEL, GREAT }
+const COUNT := 12
 const NONE := -1
 
 ## [dx, dy, diameter] in mm, measured inward / upward from the usable corner.
@@ -44,6 +44,12 @@ const STICK_GHOST_MM := Vector2(23.0, 21.0)
 const GRIP_FROM_MM := 90.0
 const GRIP_RISE := 0.2
 const GRIP_MAX_MM := 16.0
+## GREAT (the open land only): the largest round button after ATTACK, on the inward side of the cluster, well apart from
+## everything, so that it is never pressed by accident. It takes no room from the others and is placed after them:
+## [dx, dy] from the corner like CLUSTER_MM; if something is there, the nearest spot that is free by GREAT_GAP_MM.
+const GREAT_MM := 16.0
+const GREAT_SPOT_MM := Vector2(49.0, 25.0)
+const GREAT_GAP_MM := 3.0
 const HIT_SLOP := 1.12
 const MIN_HIT_MM := 5.0
 ## Thumb safety: EVADE answers at least this far from its centre, a chip never wins a touch that EVADE is about as near
@@ -133,7 +139,7 @@ func recompute() -> void:
 	for _pass in 3:
 		var min_x := INF
 		var min_y := INF
-		for i in COUNT:
+		for i in Id.GREAT:
 			if i == Id.PAUSE:
 				continue
 			# The cancel zone only shows while a technique is held: half of it may cross the midline of a small phone.
@@ -148,6 +154,8 @@ func recompute() -> void:
 	while fit > 0.4 and _touches_pause():
 		fit *= 0.98
 		_place(anchor, kp * fit, ks * fit)
+
+	_place_great(anchor, kp * fit, ks * fit)
 
 	# Stick ghost + sizes.
 	stick_ghost = Vector2(usable.position.x + margin + STICK_GHOST_MM.x * ppm * control_scale,
@@ -196,6 +204,32 @@ func _place(anchor: Vector2, kp: float, ks: float) -> void:
 	# Always clear of the aim ring, even when the cluster is small.
 	var min_dist := aim_radius + radii[Id.CANCEL] + 0.8 * radii[Id.TECH] + 1.5 * ppm
 	centers[Id.CANCEL] = tech + dir * maxf(CANCEL_DISTANCE_MM * kp, min_dist)
+
+
+## GREAT goes where it finds room (see GREAT_MM). It stays on the buttons' half of the screen where that can be done.
+func _place_great(anchor: Vector2, kp: float, ks: float) -> void:
+	var r := maxf(GREAT_MM * 0.5 * ks, radii[Id.TECH] * 1.1)
+	radii[Id.GREAT] = r
+	var ideal := anchor - GREAT_SPOT_MM * kp
+	centers[Id.GREAT] = ideal
+	if _offsets.is_empty():
+		_offsets = _search_offsets()
+	for middle: float in [viewport_size.x * 0.5, viewport_size.x * 0.40]:
+		for gap: float in [GREAT_GAP_MM, CHIP_GAP_MM]:
+			for o in _offsets:
+				if _great_fits(ideal + o * ppm, r, gap * ppm, middle):
+					centers[Id.GREAT] = ideal + o * ppm
+					return
+
+
+func _great_fits(at: Vector2, r: float, gap: float, middle: float) -> bool:
+	if at.x - r < middle or at.y - r < usable.position.y or at.y + r > usable.end.y or at.x + r > usable.end.x:
+		return false
+	for i in Id.CANCEL:
+		var need := r + radii[i] + gap
+		if at.distance_squared_to(centers[i]) < need * need:
+			return false
+	return true
 
 
 ## A chip whose spot on the arc is too close to a button (or to another chip) moves to the nearest spot that is not.
@@ -260,7 +294,7 @@ func is_stick_side(pos: Vector2) -> bool:
 ## Where the buttons end towards the middle of the screen.
 func inner_edge() -> float:
 	var x := INF
-	for i in Id.CANCEL:
+	for i in Id.CANCEL:      # GREAT is left out: the HUD sets no words by it
 		x = minf(x, (viewport_size.x - centers[i].x if left_handed else centers[i].x) - radii[i])
 	return viewport_size.x - x if left_handed else x
 
@@ -271,11 +305,11 @@ func inner_edge() -> float:
 func hit_test(pos: Vector2, hidden: int = 0) -> int:
 	var best := NONE
 	var best_score := 1.0
-	for i in Id.CANCEL:
-		if hidden & (1 << i) != 0:
+	for i in COUNT:
+		if i == Id.CANCEL or hidden & (1 << i) != 0:
 			continue
 		var d := pos.distance_to(centers[i]) / hit_radii[i]
-		if i >= Id.ELEM_0:
+		if i >= Id.ELEM_0 and i < Id.CANCEL:
 			d *= CHIP_HANDICAP
 		if d < best_score:
 			best_score = d

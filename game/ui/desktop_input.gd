@@ -6,24 +6,24 @@ extends Node
 ## poll time) so a tap shorter than one tick is never lost.
 ##
 ## Keyboard: WASD move, arrow keys camera, J attack, K guard, Space evade,
-##   L technique (hold; arrow keys aim while held), 1-4 elements, Tab target,
+##   L technique (hold; arrow keys aim while held), R great form (open land; hold), 1-4 elements, Tab target,
 ##   Esc / Backspace cancel the technique, otherwise pause.
 ## Mouse: LMB attack, RMB technique (hold, mouse movement aims), middle-drag
 ##   camera, F1 toggles captured mouse-look.
 ## Gamepad: left stick move, right stick camera (aim while technique held),
 ##   X attack, RB guard, B evade, RT technique, d-pad elements, Y target,
-##   Start pause, LB cancel.
+##   Start pause, LB cancel, left stick click or LT great form.
 ##
 ## Mouse-from-touch emulation events (device == DEVICE_ID_EMULATION) are
 ## ignored so a finger tap can never act as a mouse click here.
 
 signal pause_requested
 
-enum A { ATTACK, GUARD, EVADE, TECH, CANCEL, PAUSE, ELEM_0, ELEM_1, ELEM_2, ELEM_3, TARGET }
-const COUNT := 11
+enum A { ATTACK, GUARD, EVADE, TECH, CANCEL, PAUSE, ELEM_0, ELEM_1, ELEM_2, ELEM_3, TARGET, GREAT }
+const COUNT := 12
 const ACTIONS: Array[StringName] = [
 	&"ff_attack", &"ff_guard", &"ff_evade", &"ff_tech", &"ff_cancel", &"ff_pause",
-	&"ff_elem_1", &"ff_elem_2", &"ff_elem_3", &"ff_elem_4", &"ff_target",
+	&"ff_elem_1", &"ff_elem_2", &"ff_elem_3", &"ff_elem_4", &"ff_target", &"ff_great",
 ]
 const MOVE_L := &"ff_move_left"
 const MOVE_R := &"ff_move_right"
@@ -55,6 +55,8 @@ var _p_latch := PackedByteArray()
 var _evade_mine := false      # the key that is down went down here, not while the game stood still
 var _r_latch := PackedByteArray()
 var _tech_down := false
+var _great_down := false      # gathering: it went down here and has not been called off
+var _great_let_go := false
 var _tech_cancelled := false
 var _tech_aim_active := false
 ## True when the technique action fell while cancelled (so no commit is sent).
@@ -110,6 +112,8 @@ static func register_actions() -> void:
 	_button_action(&"ff_elem_3", [KEY_3], [JOY_BUTTON_DPAD_RIGHT])
 	_button_action(&"ff_elem_4", [KEY_4], [JOY_BUTTON_DPAD_UP])
 	_button_action(&"ff_target", [KEY_TAB], [JOY_BUTTON_Y])
+	_button_action(&"ff_great", [KEY_R], [JOY_BUTTON_LEFT_STICK])
+	_add_event(&"ff_great", _joy_axis(JOY_AXIS_TRIGGER_LEFT, 1.0))
 
 
 static func _ensure(action: StringName, deadzone: float) -> void:
@@ -188,6 +192,11 @@ func fill_frame(f: InputFrame) -> void:
 	f.evade_pressed = _p_latch[A.EVADE] == 1
 	f.evade_held = _prev[A.EVADE] == 1 and _evade_mine
 
+	f.great_pressed = _p_latch[A.GREAT] == 1
+	f.great_held = _great_down
+	f.great_released = _great_let_go
+	_great_let_go = false
+
 	f.tech_pressed = _p_latch[A.TECH] == 1
 	f.tech_released = _r_latch[A.TECH] == 1 and not _tech_cancelled_at_release
 	f.tech_held = tech_active
@@ -232,6 +241,7 @@ func cancel_all() -> void:
 	if is_technique_active():
 		_cancel_technique()
 	_drop_guard()
+	_cancel_great()
 	_mouse_state.fill(0)
 	_mmb_drag = false
 	for a in ACTIONS:
@@ -258,6 +268,7 @@ func _resync_edge_actions() -> void:
 		_prev[i] = 1 if _pressed_now(i) else 0
 		_p_latch[i] = 0
 	_evade_mine = false
+	_prev[A.GREAT] = 1 if _pressed_now(A.GREAT) else 0
 
 
 func _input(event: InputEvent) -> void:
@@ -317,11 +328,16 @@ func _scan_edges() -> void:
 
 func _on_pressed(i: int) -> void:
 	var s := settings if settings != null else GameSettings.current()
-	if i == A.ATTACK or i == A.EVADE or i == A.TECH:
+	if i == A.ATTACK or i == A.EVADE or i == A.TECH or i == A.GREAT:
 		_drop_guard()
 	if i == A.EVADE or i == A.GUARD:
 		_drop_tech()
 	match i:
+		A.GREAT:
+			if is_technique_active():
+				_cancel_technique()
+			_p_latch[i] = 1
+			_great_down = true
 		A.ATTACK, A.EVADE, A.TARGET:
 			_p_latch[i] = 1
 			_evade_mine = _evade_mine or i == A.EVADE
@@ -349,10 +365,14 @@ func _on_pressed(i: int) -> void:
 			_tech_aim_active = false
 			_mouse_aim = Vector2.ZERO
 		A.CANCEL:
-			if is_technique_active():
+			if _great_down:
+				_cancel_great()
+			elif is_technique_active():
 				_cancel_technique()
 		A.PAUSE:
-			if is_technique_active():
+			if _great_down:
+				_cancel_great()
+			elif is_technique_active():
 				_cancel_technique()
 			else:
 				_l_pause = true
@@ -366,6 +386,10 @@ func _on_pressed(i: int) -> void:
 func _on_released(i: int) -> void:
 	var s := settings if settings != null else GameSettings.current()
 	match i:
+		A.GREAT:
+			if _great_down:
+				_great_down = false
+				_great_let_go = true
 		A.ATTACK:
 			_r_latch[i] = 1
 		A.GUARD:
@@ -388,6 +412,13 @@ func sync_technique(running: bool) -> void:
 		_tech_seen = true
 	elif _tech_seen or _tech_unseen > TouchControls.LATCH_WAIT:
 		_drop_tech()
+
+
+## What is gathered is called off; the key's release then lets nothing loose.
+func _cancel_great() -> void:
+	if _great_down:
+		_great_down = false
+		_l_tech_cancel = true
 
 
 func _drop_guard() -> void:

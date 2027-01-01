@@ -846,8 +846,10 @@ func _latch_edges(f: InputFrame) -> void:
 	_latch.guard_released = _latch.guard_released or f.guard_released
 	_latch.evade_pressed = _latch.evade_pressed or f.evade_pressed
 	_latch.tech_pressed = _latch.tech_pressed or f.tech_pressed
-	if f.tech_released:
-		_latch.tech_released = true
+	_latch.great_pressed = _latch.great_pressed or f.great_pressed
+	_latch.great_released = _latch.great_released or f.great_released
+	if f.tech_released or f.great_released:
+		_latch.tech_released = _latch.tech_released or f.tech_released
 		_latch.tech_aim = f.tech_aim
 		_latch.tech_aim_active = f.tech_aim_active
 	_latch.tech_cancel = _latch.tech_cancel or f.tech_cancel
@@ -863,8 +865,10 @@ func _take_latched(f: InputFrame) -> void:
 	f.guard_released = f.guard_released or _latch.guard_released
 	f.evade_pressed = f.evade_pressed or _latch.evade_pressed
 	f.tech_pressed = f.tech_pressed or _latch.tech_pressed
-	if _latch.tech_released and not f.tech_released:
-		f.tech_released = true
+	f.great_pressed = f.great_pressed or _latch.great_pressed
+	if (_latch.tech_released or _latch.great_released) and not (f.tech_released or f.great_released):
+		f.tech_released = _latch.tech_released
+		f.great_released = _latch.great_released
 		f.tech_aim = _latch.tech_aim
 		f.tech_aim_active = _latch.tech_aim_active
 	f.tech_cancel = f.tech_cancel or _latch.tech_cancel
@@ -880,6 +884,7 @@ func _neutralise(f: InputFrame) -> void:
 	f.attack_held = false
 	f.guard_held = false
 	f.tech_held = false
+	f.great_held = false
 	f.evade_held = false
 
 

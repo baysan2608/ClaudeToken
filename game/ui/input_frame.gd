@@ -26,6 +26,11 @@ var evade_held := false
 var tech_pressed := false
 var tech_held := false
 var tech_released := false
+## GREAT, the open land's great form: kept down it gathers, letting go lets it loose. It aims with the same drag as
+## the technique (tech_aim).
+var great_pressed := false
+var great_held := false
+var great_released := false
 ## Aim drag relative to the press point, normalised (-1..1 each axis, length <= 1).
 ## x = right, y = up/away from the player (screen space).
 var tech_aim := Vector2.ZERO
@@ -46,6 +51,8 @@ func clear_edges() -> void:
 	guard_pressed = false
 	guard_released = false
 	evade_pressed = false
+	great_pressed = false
+	great_released = false
 	tech_pressed = false
 	tech_released = false
 	tech_cancel = false
@@ -66,6 +73,9 @@ func copy_from(o: InputFrame) -> void:
 	guard_released = o.guard_released
 	evade_pressed = o.evade_pressed
 	evade_held = o.evade_held
+	great_pressed = o.great_pressed
+	great_held = o.great_held
+	great_released = o.great_released
 	tech_pressed = o.tech_pressed
 	tech_held = o.tech_held
 	tech_released = o.tech_released
@@ -90,6 +100,9 @@ func merge_from(o: InputFrame) -> void:
 	guard_released = guard_released or o.guard_released
 	evade_pressed = evade_pressed or o.evade_pressed
 	evade_held = evade_held or o.evade_held
+	great_pressed = great_pressed or o.great_pressed
+	great_held = great_held or o.great_held
+	great_released = great_released or o.great_released
 	tech_pressed = tech_pressed or o.tech_pressed
 	tech_held = tech_held or o.tech_held
 	tech_released = tech_released or o.tech_released

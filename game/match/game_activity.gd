@@ -97,6 +97,7 @@ var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
 var _untold: Array[String] = []    # shown, but there was no calm moment to say so yet
 var _marks_kept := true            # the save knows of all of them
 var quiet: QuietHour = null        # alone in a court
+var land: OpenLand = null          # the open land
 var answers: Answers.Room = null   # the room of answers
 var defeat: Defeat = null          # what the lost rounds of this duel were lost to
 var _day_best := false             # the run of the day has gone better than any before
@@ -193,6 +194,7 @@ func _begin(g: Game) -> void:
 	quiet = QuietHour.new(g.world, g.progress.finds) if QuietHour.is_id(g.scenario_id) and not attract else null
 	if quiet != null:
 		quiet.show_in(g)
+	land = OpenLand.new(g.world, g.player, g.progress) if OpenLand.is_id(g.scenario_id) and not attract else null
 	if not Answers.is_id(g.scenario_id):
 		_back = ""
 	if duel != null:
@@ -513,6 +515,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		_answers_tick(g, evs)
 	elif quiet != null:
 		quiet.tick(g.player, evs, g.progress)
+	elif land != null:
+		land.tick(evs, g.hud.film_on())
 	elif trial_wait > 0.0:
 		trial_wait = maxf(0.0, trial_wait - Sim.DT)
 		if trial_wait <= 0.0:
@@ -574,7 +578,9 @@ func _dress(g: Game, dt: float) -> void:
 		g.hub.controls_visible = false
 	var quiet := quiet_view()
 	if g.hub.target_marker != null:
-		g.hub.target_marker.modulate.a = 0.0 if quiet else 1.0
+		g.hub.target_marker.modulate.a = 0.0 if quiet or land != null else 1.0
+	g.hud.land_line(land.line(_device) if land != null else "", land.line_control() if land != null else TouchControls.HL_NONE)
+	g.hub.touch.keep_shown = land != null and land.line_key() != "" and not g.hud.film_on()
 	if not attract and (quiet or _was_quiet):
 		var soon := duel != null and duel.phase == "intro" and duel.t > (DuelMatch.INTRO_S if duel.round_no == 1 else DuelMatch.ROUND_INTRO_S) - HANDS_S \
 			or trial_wait > 0.0 and trial_wait < HANDS_S or prologue != null and prologue.hands_free()

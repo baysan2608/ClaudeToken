@@ -92,3 +92,92 @@ func test_repeated_resets_do_not_accumulate() -> void:
 	var r1 := Scenarios.build("molten_exchange", Progression.new(), 1)
 	var r2 := Scenarios.build("molten_exchange", Progression.new(), 1)
 	check((r1.world as CombatWorld).bodies.size() == (r2.world as CombatWorld).bodies.size(), "reset yields identical initial state")
+
+
+func test_open_land_builds_and_keeps_its_rules() -> void:
+	var r := Scenarios.build("open_land@storm", Progression.new(), 3)
+	var w: CombatWorld = r.world
+	var p: ActorState = r.player
+	check(w.wild != null and r.opponent == null and p.element == Sim.Element.EARTH, "the land, nobody to fight, Earth in hand")
+	check(w.actors.filter(func(a: ActorState) -> bool: return a.is_dummy).size() == OpenLand.FIGURES.size(), "the straw figures")
+	var idle := ActorIntent.new()
+	for i in 900:
+		w.step({p.id: idle})
+		w.take_events()
+	check(p.pos.is_finite() and not p.in_water, "quiet for 15 s")
+
+
+func test_open_land_figures_stand_up_again() -> void:
+	var r := Scenarios.build("open_land", Progression.new(), 3)
+	var w: CombatWorld = r.world
+	var book := Progression.new()
+	book.path = "user://test_land_progress.cfg"
+	var land := OpenLand.new(w, r.player, book)
+	var figures := w.actors.filter(func(a: ActorState) -> bool: return a.is_dummy)
+	var far: ActorState = figures[0]
+	var near: ActorState = figures[1]
+	far.pos = OpenLand.FIGURES[0] + Vector3(30, 0, 0)
+	far.health = 10.0
+	near.pos = OpenLand.FIGURES[1] + Vector3(4, 0, 0)
+	var none: Array[Dictionary] = []
+	for i in int((OpenLand.REST_S - 0.5) / Sim.DT):
+		land.tick(none)
+	check(far.pos.x > 20.0, "not before its time")
+	for i in int(1.0 / Sim.DT):
+		land.tick(none)
+	check(far.pos.distance_to(Vector3(OpenLand.FIGURES[0].x, far.pos.y, OpenLand.FIGURES[0].z)) < 0.1 and far.health == Sim.HEALTH_MAX, "thrown far away: back at its place, whole")
+	check(near.pos.x > OpenLand.FIGURES[1].x + 3.0, "one that lies near stays where it is")
+	far.pos = OpenLand.FIGURES[0] + Vector3(5, 0, 0)
+	far.in_water = true
+	for i in int((OpenLand.REST_S + 0.5) / Sim.DT):
+		land.tick(none)
+	check(absf(far.pos.x - OpenLand.FIGURES[0].x) < 0.1 and not far.in_water, "washed into water: back too")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(book.path))
+
+
+func test_open_land_words_are_said_once() -> void:
+	var r := Scenarios.build("open_land", Progression.new(), 3)
+	var w: CombatWorld = r.world
+	var p: ActorState = r.player
+	var book := Progression.new()
+	book.path = "user://test_land_progress.cfg"
+	var land := OpenLand.new(w, p, book)
+	var none: Array[Dictionary] = []
+	for i in int(1.0 / Sim.DT):
+		land.tick(none)
+	check(land.line_key() == "", "a breath of quiet first")
+	for i in int(2.0 / Sim.DT):
+		land.tick(none)
+	check(land.line_key() == "land_ride" and land.line("touch") != "" and land.line_control() == TouchLayout.Id.EVADE, "riding comes first")
+	var loose: Array[Dictionary] = [{"type": "great", "phase": "loose", "actor": p.id}]
+	land.tick(loose)
+	var turn: Array[Dictionary] = [{"type": "element", "actor": p.id}]
+	land.tick(turn)
+	check(book.seen.has("land_great") and book.seen.has("land_elements") and not book.seen.has("land_ride"), "what is done is learnt at once")
+	for i in int((OpenLand.SAY_S + OpenLand.GAP_S + 1.0) / Sim.DT):
+		land.tick(none)
+	check(land.line_key() == "", "and never said again; the ride line does not come back in this visit")
+	var again := OpenLand.new(w, p, Progression.load_from(book.path))
+	for i in int((OpenLand.FIRST_S + 1.0) / Sim.DT):
+		again.tick(none)
+	check(again.line_key() == "land_ride", "what was not done is said on the next visit")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(book.path))
+
+
+func test_open_land_great_form_is_lost_on_cancel() -> void:
+	var r := Scenarios.build("open_land", Progression.new(), 3)
+	var w: CombatWorld = r.world
+	var p: ActorState = r.player
+	var it := ActorIntent.new()
+	var loosed := 0
+	var lost := 0
+	for i in 400:
+		it.great_pressed = i == 30
+		it.great_held = i >= 30 and i < 90
+		it.tech_cancel = i == 90
+		w.step({p.id: it})
+		for e in w.take_events():
+			if e.type == "great":
+				loosed += 1 if e.phase == "loose" else 0
+				lost += 1 if e.phase == "lost" else 0
+	check(loosed == 0 and lost == 1, "gathered and cancelled: nothing is let loose (%d loose, %d lost)" % [loosed, lost])

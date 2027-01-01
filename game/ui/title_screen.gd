@@ -10,6 +10,7 @@ extends Control
 signal continue_requested
 signal page_requested(page: int)
 @warning_ignore("unused_signal")
+signal land_requested             # straight into the open land
 signal ui_sound(sound: String)      # Game listens; buttons answer by themselves (MenuWidgets.feel)
 
 const NAME := "FOURFOLD"
@@ -493,9 +494,10 @@ func _build() -> void:
 		_box.add_child(MenuWidgets.label(note, UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.WARN))
 	var go := _add("Loading" if waiting != "" else ("Play" if fresh else "Continue"), UiStyle.Glyph.PLAY, row, true, func() -> void: continue_requested.emit())
 	_add("Training Path", UiStyle.Glyph.PATH, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PATH))
-	_add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))
+	var practice := _add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))
+	var land := _add("Open Land", UiStyle.Glyph.GREAT, row, false, func() -> void: land_requested.emit())
 	_add("Settings", UiStyle.Glyph.SETTINGS, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.SETTINGS))
-	# The last row holds two: six rows of their own would crowd the name off a phone.
+	# The last two rows hold two each: six rows of their own would crowd the name off a phone.
 	var controls := _add("Controls", UiStyle.Glyph.STICK, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.CONTROLS))
 	# Colours has little to offer before the first win: a newcomer has the Assist group (speed, hold or tap, reduced motion) in its place.
 	var second: Button
@@ -505,11 +507,13 @@ func _build() -> void:
 			page_requested.emit(SettingsPanel.Page.SETTINGS))
 	else:
 		second = _add("Colours", UiStyle.Glyph.EMBLEM, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.LOOK))
-	var pair_row := MenuWidgets.hbox(0.8 * _u)
-	_box.add_child(pair_row)
-	for b: Button in [controls, second]:
-		b.reparent(pair_row, false)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for pair: Array in [[practice, land], [controls, second]]:
+		var pair_row := MenuWidgets.hbox(0.8 * _u)
+		_box.add_child(pair_row)
+		_box.move_child(pair_row, (pair[0] as Button).get_index())
+		for b: Button in pair:
+			b.reparent(pair_row, false)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if waiting != "":
 		_show_waiting(go)
 	_box.size = _box.get_combined_minimum_size()

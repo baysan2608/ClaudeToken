@@ -9,11 +9,12 @@ signal chosen(id: Variant)
 signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
 signal place_picked(court: String, light: String)
+signal land_light_picked(light: String)
 
-const GROUPS: Array[String] = ["Free play", "Duels", SECOND, QUIET, "Trials", Answers.TITLE, "Drills"]
+const GROUPS: Array[String] = ["Free play", "Duels", SECOND, OpenLand.TITLE, QUIET, "Trials", Answers.TITLE, "Drills"]
 const SECOND := "Second meetings"
 const QUIET := "Quiet Hour"
-const GROUP_NOTES := {QUIET: "Alone, and four finds in each", "Trials": "A medal and a technique each", Answers.TITLE: "One attack, every way out of it"}
+const GROUP_NOTES := {OpenLand.TITLE: "No walls, and everything can be broken", QUIET: "Alone, and four finds in each", "Trials": "A medal and a technique each", Answers.TITLE: "One attack, every way out of it"}
 const GAUNTLET_NOTE := "All five on one life, a boon after each."
 const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
 const CONTINUE_RUN := "Continue the run"
@@ -58,7 +59,7 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		if g != GROUPS[0]:
 			var shut := g == "Duels" and list.any(func(it: Dictionary) -> bool: return it.locked)
 			if g != SECOND or not _small:
-				var head := MenuWidgets.section(g, u, LOCKED_NOTE if shut and not _small else ("Four finds in each" if g == QUIET and _small else GROUP_NOTES.get(g, "")))
+				var head := MenuWidgets.section(g, u, LOCKED_NOTE if shut and not _small else ("Four finds in each" if g == QUIET and _small else ("" if g == OpenLand.TITLE and _small else GROUP_NOTES.get(g, ""))))
 				head.name = "Head" + g.replace(" ", "")
 				add_child(head)
 				if g == "Duels" and _small and progress != null:
@@ -82,6 +83,9 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			for run in items.filter(func(it: Dictionary) -> bool: return it.get("group", "") == "Gauntlet"):
 				add_child(_gauntlet(run))
 		if g == "Duels" or g == SECOND:
+			continue
+		if g == OpenLand.TITLE:
+			add_child(_open_land(list[0], settings))
 			continue
 		if g == QUIET:
 			add_child(_quiet(list, settings))
@@ -227,6 +231,36 @@ func _place_row(settings: GameSettings) -> BoxContainer:
 	lights.picked.connect(func(l: String) -> void:
 		place_picked.emit(settings.court, l)
 		(cards[settings.court] as PlaceArt.CourtCard).picture.show_place(settings.court, settings.light))
+	return box
+
+
+## The open land: one wide picture of it with its lights. A tap goes there, in the light that was picked last.
+func _open_land(it: Dictionary, settings: GameSettings) -> BoxContainer:
+	var u := _u
+	var box := MenuWidgets.vbox(0)
+	box.name = "Land"
+	var lights_of := ArenaView.themes_for("wild")
+	var now := [settings.land_light if settings != null else OpenLand.LIGHT]
+	var card := PlaceArt.CourtCard.new("wild", it.title, now[0], u)
+	card.name = String(it.id)
+	card.toggle_mode = false
+	var least := (PLACE_PHONE_MM + 1.6 if _small else PLACE_MAX_MM + 3.0) * u
+	card.custom_minimum_size.y = least
+	card.picture.lit = 1.0
+	card.picture.focus = Vector2(0.5, 0.75)
+	card.pressed.connect(func() -> void: chosen.emit(OpenLand.start_id(now[0])))
+	box.add_child(card)
+	var lights := PlaceArt.Lights.new(u)
+	box.add_child(lights)
+	lights.card = card
+	lights.offer(lights_of, now[0])
+	card.resized.connect(func() -> void:
+		card.custom_minimum_size.y = maxf(least, roundf(card.size.x * 0.4))      # wide, but high enough for the river and the one who looks out
+		lights._place.call_deferred())
+	lights.picked.connect(func(l: String) -> void:
+		now[0] = l
+		card.picture.show_place("wild", l)
+		land_light_picked.emit(l))
 	return box
 
 
