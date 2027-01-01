@@ -809,9 +809,10 @@ func _grant_all() -> void:
 	game.player.elements = [true, true, true, true]
 
 
-## Scenario rival settings, fresh, with the drill's element and technique granted.
+## Scenario rival settings, fresh, with the drill's element and technique granted. The Warden of the open land has a mind of their own (GreatMind):
+## this one would draw itself a map of the ways through a land of many kilometres, and that is more than there is memory.
 func _rebuild_ai() -> void:
-	if game.opponent == null:
+	if game.opponent == null or game.mind != null:
 		return
 	var od: Dictionary = game.scen_def.get("opponent", {})
 	if od.is_empty():

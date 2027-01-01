@@ -3,15 +3,28 @@ extends SceneTree
 ##   tools/scripts/godot.sh --render --resolution 1280x592 -s res://dev/wild_stills.gd -- --out=/abs/dir [--quality=0|1|2] [--theme=dusk|morning|storm]
 ##   --views="x,y,z>x,y,z[@fov];..."      lens > what it looks at; y above the ground there
 ##   --element=0..3 --gather=2.6 --at=0.5,1.2,...   seconds after the button went down; [--stand=x,z] [--yaw=deg] [--free="x,y,z>x,y,z"] the lens stays there
+##   --duel=40 --every=2                  the Warden awake and somebody against them for so many seconds, a picture every so often
 ##   [--nohud] [--count] prints draw calls and primitives of every picture
 
 class Hand:
 	extends PlayerController
 	var held := 0          # ticks the button still stays down
 	var fresh := false
+	var duels := false
+	var _n := 0
 
 	func build(f: InputFrame, cam_yaw: float) -> ActorIntent:
 		var i := super.build(f, cam_yaw)
+		if duels:               # round them, a great form every six seconds, each of another element
+			_n += 1
+			var k := _n % 360
+			var ahead := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
+			i.move = (ahead.cross(Vector3.UP) * (1.0 if _n % 720 < 360 else -1.0) + ahead * 0.3).normalized() if held <= 0 else Vector3.ZERO
+			i.element_select = _n / 360 % 4 if k == 5 else -1
+			i.attack_pressed = k > 210 and k % 40 == 0
+			if k == 20:
+				fresh = true
+				held = 130
 		i.great_pressed = fresh
 		i.great_held = held > 0
 		fresh = false
@@ -73,6 +86,8 @@ func _run() -> void:
 		game.arena_view.wild.settle(game.cam.view.origin)
 	if _arg("views", "") != "":
 		await _views()
+	elif _arg("duel", "") != "":
+		await _duel()
 	else:
 		await _great()
 	OS.kill(OS.get_process_id())
@@ -143,6 +158,23 @@ func _great() -> void:
 		if t >= at[next]:
 			_still("%s_%.1f" % [["earth", "water", "fire", "air"][el], at[next]])
 			next += 1
+
+
+func _duel() -> void:
+	var every := int(float(_arg("every", "2")) * 60.0)
+	for i in 30:
+		await physics_frame
+	game.mind.wake()
+	var hand := Hand.new()
+	hand.duels = true
+	game.pc = hand
+	for i in int(float(_arg("duel", "40")) * 60.0):
+		await physics_frame
+		game.player.health = maxf(game.player.health, 60.0)
+		if i % every == every - 1:
+			_still("duel_%05.1f" % (i / 60.0))
+			print("[wild]   they %s at %.0f m, %s %.0f; the player %s, %.0f" % ["asleep" if game.mind.asleep else "awake", game.player.pos.distance_to(game.opponent.pos),
+				game.opponent.action.id if game.opponent.action else "-", game.opponent.health, game.player.action.id if game.player.action else "-", game.player.health])
 
 
 func _still(nm: String) -> void:

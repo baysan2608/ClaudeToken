@@ -181,6 +181,21 @@ func test_the_view_is_left_alone() -> void:
 	_done()
 
 
+## The Lab's levers build a rival for a court: in the land they leave the Warden as they are.
+func test_the_lab_leaves_the_warden_alone() -> void:
+	_enter("open_land")
+	if g.dev == null:
+		g.dev = DevTools.attach(g)
+	g.dev.reset_ai_settings()
+	g.dev.set_drill("lightning")
+	check(g.ai == null and g.mind != null and g.mind.asleep, "no second mind for them")
+	_go(5)
+	g.load_scenario("spar")
+	g.dev.reset_ai_settings()
+	check(g.ai != null and g.mind == null, "in a court it does")
+	_done()
+
+
 func test_the_first_words() -> void:
 	_enter("open_land")
 	_go(int((OpenLand.FIRST_S + 1.5) * 60.0))
