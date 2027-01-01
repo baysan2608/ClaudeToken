@@ -30,7 +30,7 @@ class Chunk:
 
 var chunks := {}                 # Vector2i -> Chunk
 var things := {}                 # id -> WildThing: all that are there now
-var dirty := {}                  # Vector2i -> true: chunks whose ground has changed since somebody looked (the view empties it)
+var dirty := {}                  # Vector2i -> 1 stained, 2 of another shape: chunks that have changed since somebody looked (the view empties it)
 var moved: Array[WildThing] = []      # things that went up or down with the ground under them (the view empties it)
 var _cells := {}                 # Vector2i -> Array[WildThing]
 var _last: Chunk = null
@@ -232,7 +232,7 @@ func shape(p: Vector3, reach: float, f: Callable) -> void:
 			if now != was:
 				c.h[i] = now
 				c.edited = true
-				dirty[c.key] = true
+				dirty[c.key] = 2
 	for t in near(p, reach + 1.0):
 		if t.still() and t.kind != WildThing.K.TOOTH and t.kind != WildThing.K.BLOCK and (t.kind != WildThing.K.TREE or t.state == WildThing.S.STANDS):
 			t.pos.y = height(t.pos.x, t.pos.z) - (0.1 if t.kind == WildThing.K.TREE else 0.25 * t.size)
@@ -273,7 +273,7 @@ func paint(p: Vector3, r: float, what: Tone, amount: float, core := 0.5) -> void
 			if now != c.tone[i]:
 				c.tone[i] = now
 				c.edited = true
-				dirty[c.key] = true
+				dirty[c.key] = maxi(1, int(dirty.get(c.key, 0)))
 
 
 # ================================================================ things
@@ -312,7 +312,7 @@ func wash(p: Vector3, side: Vector3, half: float, along: Vector3, deep: float, a
 			if c.tone[at] < k:
 				c.tone[at] = k
 				c.edited = true
-				dirty[c.key] = true
+				dirty[c.key] = maxi(1, int(dirty.get(c.key, 0)))
 
 
 ## Something new that nobody grew.
@@ -320,6 +320,9 @@ func add(t: WildThing) -> void:
 	t.id = _next
 	_next += 1
 	things[t.id] = t
+	var c := chunk_of(floori(t.pos.x), floori(t.pos.z))
+	t.chunk = c.key
+	c.things.append(t)
 	_enter(t)
 
 
@@ -327,6 +330,7 @@ func remove(t: WildThing) -> void:
 	_leave(t)
 	t.state = WildThing.S.GONE
 	things.erase(t.id)
+	(chunks[t.chunk] as Chunk).things.erase(t)
 
 
 ## What stands or lies within r of p (measured on the ground, to its middle axis), in a stable order.

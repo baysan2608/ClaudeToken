@@ -134,6 +134,10 @@ var arena: ArenaMap:
 		if v != arena:
 			arena = v
 			_sort_solids()
+			film = FilmCam.new(self) if v != null and v.open else null
+			if cam != null:
+				cam.far = 120.0 if film == null else film.far
+var film: FilmCam = null      # the open land has a lens of its own: it follows, and films the great forms
 var yaw := PI                 # camera looks along (sin(yaw), 0, cos(yaw))
 var pitch := 0.21              # radians above horizontal
 var distance := 4.5
@@ -300,6 +304,11 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_falling = false
 	_knock = Vector3.ZERO
 	_knock_v = Vector3.ZERO
+	if film != null:
+		pitch = 0.16
+		film.snap(player_pos)
+		_put(film.pose, film.fov)
+		return
 	if arena != null:
 		_pivot = arena.push_out(_pivot, RADIUS + 0.04)
 		_last_player = player_pos  # (it looks over what hides their feet)
@@ -697,6 +706,11 @@ func _start_shot(nm: String, secs: float) -> void:
 
 func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Variant) -> void:
 	dt = clampf(dt, 0.0, 0.5)
+	if film != null and _shot == "":
+		film.update(dt, player_pos, target_pos)
+		_spring_back(dt)
+		_put(film.pose, film.fov)
+		return
 	var n := maxi(1, ceili(dt / MAX_SLICE - 0.01))
 	var from := _last_player if _last_player.x != INF else player_pos
 	if n > 1 and from.distance_to(player_pos) > 20.0 * dt:
@@ -785,6 +799,12 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 		_mend = mend + way.clamp(Vector2(-side, -tilt) * dt, Vector2(side, tilt) * dt)
 		if _mend.length_squared() < 1e-7:
 			_mend = Vector2.ZERO
+	_spring_back(dt)
+	_update_shot(dt, player_pos, target_pos)
+
+
+## What blows have done to the lens wears off.
+func _spring_back(dt: float) -> void:
 	_knock_new = false
 	if _knock != Vector3.ZERO or _knock_v != Vector3.ZERO:
 		for i in 4:
@@ -795,8 +815,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 			_knock_v = Vector3.ZERO
 	if _shake > 0.001:
 		_shake_t += dt
-		_shake = maxf(0.0, _shake - dt * 3.2)
-	_update_shot(dt, player_pos, target_pos)
+		_shake = maxf(0.0, _shake - dt * (3.2 if film == null else 1.3))
 
 
 func _follow_fall(dt: float) -> void:
@@ -1762,7 +1781,10 @@ func _apply() -> void:
 		var k := smoothstep(0.0, 1.0, _blend)
 		pose = _between(pose, k)
 		fov = lerpf(fov, _pose_fov, k)
-	fov = wide_enough(fov) - _punch_deg
+	_put(pose, wide_enough(fov) - _punch_deg)
+
+
+func _put(pose: Transform3D, fov: float) -> void:
 	view = pose
 	view_fov = fov
 	if cam == null:

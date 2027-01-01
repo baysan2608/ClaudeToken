@@ -40,6 +40,8 @@ const EVERYWHERE: float = 500.0
 var host: Node = null
 ## True from prewarm() until `warmed`.
 var warming: bool = false
+## Tools that only want one picture do without the warm-up (dev/wild_stills.gd).
+static var cold: bool = false
 ## Set while the launch sheet is up (Game._launch): prewarm() may take PATIENT_BUDGET_MS.
 var patient: bool = false
 ## What the cover says it is waiting for, once it has stood for WarmCover.AFTER_S ("" = only the line).
@@ -158,7 +160,9 @@ func get_fx(key: Variant) -> Node:
 func prewarm(at: Vector3, frames: int = 3) -> void:
 	var gpu: bool = RenderingServer.get_rendering_device() != null and is_inside_tree() and get_viewport().get_camera_3d() != null
 	warming = true
-	if gpu:
+	if cold:
+		await get_tree().process_frame
+	elif gpu:
 		await _warm_gpu(is_scripted())
 	else:
 		await _warm_cpu(at, frames)

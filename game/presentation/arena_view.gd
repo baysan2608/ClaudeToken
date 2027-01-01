@@ -181,6 +181,7 @@ const SCATTER := {
 const MOUTHS := 12                          # of kilns, as env_mouth ...
 const DARK := 3                             # ... and fires whose light is missing, as env_common
 const DARK_REACH := 4.2                     # m
+const WIDE_SHADOW := [55.0, 105.0, 170.0]  # ... in the open land
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 3072, 4096]
 
@@ -215,6 +216,7 @@ var loose: LooseField = null     # jars, pots, lanterns: what falls, breaks and 
 var _lamps_out := PackedVector4Array()   # lanterns that are out, as fire_dark (env_common)
 var _sides: Array[CourtSide] = []        # the four sides of a dressed court
 var _beyond: MeshInstance3D       # the ground out there, drawn while any side is down
+var wild: WildView = null        # the open land (docs/OPEN_LAND.md); null: a court
 var _priming := 0                # frames in which the sides still wear their fading materials, so that those are compiled behind the cover
 var _cover_mats: Array[ShaderMaterial] = []      # the materials of those pieces, and what they were last told
 var _sent_a := Vector4.ZERO
@@ -275,20 +277,25 @@ func build(a: ArenaMap, quality: int = 1) -> void:
 		_build_sky()
 		var nm: String = DRESSED.get(arena_signature(a), "")
 		if a.open:
-			pass                       # WildView
+			_build_wild()
 		elif nm != "" and ResourceLoader.exists(ENV_DIR + nm + ".glb"):
 			_build_dressed(nm)
 			_build_water(_tex(nm + "_walls"))
 		else:
 			_build_plain()
 			_build_water()
-		_build_life()
+		if wild == null:
+			_build_life()
 		_lend_look()
 		if not _veiled and DisplayServer.get_name() != "headless" and not VfxPool.is_scripted():
 			_veiled = true
 			add_child(Veil.new())
 	elif loose != null:
 		loose.renew()      # the same court entered anew; the rounds of a duel do not come through here
+	elif wild != null:
+		remove_child(wild)
+		wild.queue_free()
+		_build_wild()      # a land nobody has touched yet
 	set_quality(quality)
 
 
@@ -301,6 +308,14 @@ func set_quality(q: int) -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = SHADOW_FAR[_quality]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if _quality == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	if wild != null:
+		sun.directional_shadow_max_distance = WIDE_SHADOW[_quality]
+		sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][_quality]
+		sun.directional_shadow_split_1 = [0.22, 0.16, 0.08][_quality]
+		sun.directional_shadow_split_2 = 0.22
+		sun.directional_shadow_split_3 = 0.50
+		sun.directional_shadow_pancake_size = 60.0
+		wild.set_quality(_quality)
 	if _shadow_tier != _quality:      # said again, even with the same values, both throw every compiled pipeline away
 		_shadow_tier = _quality
 		RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[_quality], true)
@@ -875,6 +890,7 @@ func _clear() -> void:
 	_cover_mats.clear()
 	_sent_a = Vector4.ZERO
 	_sent_b = Vector4.ZERO
+	wild = null
 	_rotor = null
 	_full_leaves.clear()
 	_flames = null
@@ -892,6 +908,21 @@ func _lend_look() -> void:
 	var rock: Array = ROCK.get(arena.id, ROCK.lab)
 	VfxMaterials.set_court({"sky_top": t.zenith, "sky_mid": t.mid, "sky_low": t.horizon, "fill": (t.amb as Array)[0], "mirror": t.get("mirror", 1.0),
 		"tint": rock[0], "ground_tint": rock[1], "wall_c": Vector3(0.30, 0.20, 0.15) if arena.id == "kiln" else Vector3(0.45, 0.37, 0.27)})
+
+
+## The open land instead of a court: everything in it takes its light from the same theme, only the air is that of a wide country.
+func _build_wild() -> void:
+	var t: Dictionary = THEMES[theme]
+	var shared := _sky_params()
+	var near: Vector4 = t.haze
+	shared.merge({"bounce_color": t.bounce, "shadow_fill": t.shadow_fill, "amb_c": t.amb[0], "amb_x": t.amb[1], "amb_y": t.amb[2], "amb_z": t.amb[3],
+		"air": t.get("wide_air", Vector4(0.00042, 0.0011, 26.0, 0.92)), "near_air": Vector3(near.x, near.y, near.z)}, true)
+	wild = WildView.new()
+	wild.name = "Wild"
+	add_child(wild)
+	wild.env = env.environment
+	env.environment.fog_density = float(t.fog_density) * 0.22      # for what is not the land itself: fighters, effects
+	wild.setup(arena as WildMap, t, shared, _quality)
 
 
 func _build_light() -> void:

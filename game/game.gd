@@ -399,6 +399,7 @@ func load_scenario(id: String) -> void:
 		look = world.actors[1].pos
 	_place_camera()
 	cam.snap_to(player.pos, look)
+	_bind_wild()
 	if not _keep_stage:
 		hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
 		hub.release_all()
@@ -417,6 +418,16 @@ func load_scenario(id: String) -> void:
 		# During the start _launch() does it.
 		if launch == null and _warm_tier >= 0 and (_warm_tier != quality or not _warmed.has(court_key())) and not body_views.pool.warming:
 			_warm_up()
+
+
+## The open land is given the new world: whose things move there, and where the lens is (docs/OPEN_LAND.md).
+func _bind_wild() -> void:
+	if arena_view.wild != null:
+		arena_view.wild.bind(world)
+		arena_view.wild.film = cam.film
+		cam.film.world = world
+		cam.film.who = player.id
+		arena_view.wild.settle(cam.view.origin)
 
 
 ## The id as it was asked for, with the light behind it.
@@ -1183,6 +1194,8 @@ func _physics_process(_dt: float) -> void:
 		dev.observe(evs)
 	activity.impact.feel(world, evs, player.id, cam, audio)
 	fx.handle(evs)
+	if arena_view.wild != null:
+		arena_view.wild.handle(evs)
 	if Probe.on:
 		Probe.lap(&"effects")
 	hud.observe(evs)
@@ -1395,6 +1408,9 @@ func _process(dt: float) -> void:
 			_drop_title()
 	if capture:
 		capture.apply(self, dt)
+	if arena_view.wild != null:
+		arena_view.wild.look(get_viewport().get_camera_3d().global_position, view_dt)
+		_film()
 	if Probe.on:
 		Probe.lap(&"camera")
 	fx.update_continuous(view_dt)
@@ -1406,6 +1422,17 @@ func _process(dt: float) -> void:
 		hud.perf_text = perf.summary()
 	if Probe.on:
 		Probe.lap(&"touch")
+
+
+## A great form is shown like a film: bars, no display, time that slows down for the blow, a day that darkens before it.
+func _film() -> void:
+	var f := cam.film
+	if f == null:
+		return
+	FightSpeed.set_pace(f.pace if not _paused else 1.0)
+	arena_view.wild.dim(f.dim)
+	if hud.has_method("film"):
+		hud.call("film", f.bars)
 
 
 ## Where the camera stands beside the player: in the half of the picture the touch controls leave free.
