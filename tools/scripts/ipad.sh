@@ -4,16 +4,19 @@
 # That keeps the project in ~/Fourfold. In a copy you work in yourself: tools/scripts/ipad.sh (takes it as it is, fetches no update).
 #
 # What only you can do comes first, and it says what: Xcode with your Apple ID (a free one will do, the app then opens for 7 days), the
-# iPad on its cable with Developer Mode on. Then it works alone: it fetches the game (200 MB), Godot and its iOS template if they are missing (370 MB),
+# iPad on its cable with Developer Mode on. Then it works alone: it fetches the game (170 MB), Godot and its iOS template if they are missing (370 MB),
 # exports, builds, signs, installs and starts. What it cannot do it leaves to Xcode, and says what to press.
+# If the line breaks off, start it again: what is already here is not fetched twice.
 # None of the Mac's settings are changed, its choice of Xcode included.
 #   TEAM=ABCDE12345   another team     XCODE=/path/to/Xcode.app   another Xcode     DIR=<folder>   instead of ~/Fourfold
-# Macs have an old bash (3.2). Tested on Linux with that bash and stand-ins for Apple's tools, not yet on a Mac.
+# Macs have an old bash (3.2). Has put the game on an iPad Pro from a Mac with Xcode 27.3.
 set -uo pipefail
 REPO="https://github.com/baysan2608/ClaudeToken.git"
+RAW="https://raw.githubusercontent.com/baysan2608/ClaudeToken"
 BRANCH="claude/kind-noether-t8enqd"
 VER="4.7.2"
 GET="https://github.com/godotengine/godot/releases/download/$VER-stable"
+GODOT_SIZE=170622178
 GODOT_SUM="38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca"
 TEMPLATE_SUM="3c51009a12173c1050050f169ea6e9b58737500ed38bfa947b36af015cf96e35adc9b140378f01702e8268fca5bf0d25f98b26d36c3a0f12872878c01eb8a661"
 
@@ -32,8 +35,35 @@ ask() { # yes is the answer of Return; without a terminal it is no
   read -r -p "  $1 [Y/n] " a
   [[ -z "$a" || "$a" == [Yy]* ]]
 }
-fetch() { # address, sha512, file
-  curl -fL --retry 4 --retry-delay 3 --progress-bar -o "$3" "$1" && echo "$2  $3" | shasum -a 512 -c - >/dev/null 2>&1
+# A stretch of a big file in pieces of 4 MB, eight at a time. On a slow line that is several times as fast as one piece, and when the line
+# breaks off, what is in stays in: the next start goes on from there.
+PIECE='
+[[ -e "$4.in" ]] && exit 0
+want=$(($3 - $2 + 1))
+for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  have=0; [[ -f "$4" ]] && have=$(($(wc -c <"$4")))
+  if ((have > want)); then rm -f "$4"; have=0; fi
+  if ((have < want)); then
+    curl -fsL --connect-timeout 20 --speed-limit 300 --speed-time 45 -r "$(($2 + have))-$3" "$1" >>"$4" || sleep 2
+    have=$(($(wc -c <"$4")))
+  fi
+  if ((have == want)); then : >"$4.in"; set -- *.in; printf "\r  %s of %s pieces " "$#" "$COUNT"; exit 0; fi
+done
+exit 255' # 255: xargs gives up at once
+pieces() { # address, first byte, last byte, file
+  local dir="$4.pieces" size=4194304
+  [[ -f "$4" ]] && (( $(wc -c <"$4") == $3 - $2 + 1 )) && return 0       # all here since last time: whoever finds it wrong deletes it
+  mkdir -p "$dir" || return 1
+  (
+    cd "$dir" || exit 1
+    export COUNT=$((($3 - $2) / size + 1))
+    for ((i = 0; i < COUNT; i++)); do
+      from=$(($2 + i * size)); to=$((from + size - 1))
+      printf '%s %s %s p%04d\n' "$1" "$from" "$((to < $3 ? to : $3))" "$i"
+    done | xargs -P 8 -n 4 "$BASH" -c "$PIECE" _
+  ) || { echo; return 1; }
+  echo
+  cat "$dir"/p???? >"$dir/all" && mv "$dir/all" "$4" && rm -rf "$dir"
 }
 
 [[ "$(uname)" == Darwin ]] || stop "This needs a Mac: only Xcode can sign an app and put it on an iPad."
@@ -70,30 +100,112 @@ agree() { # until its licence is accepted, nothing of Xcode works, git included
 }
 
 # ---------------------------------------------------------------- the project, when this was started by the line from the web
-get_project() { # always just the newest state, 200 MB at the most: all that lies between an old copy and it would be more than 1 GB
-  ROOT="$1"
-  if [[ ! -e "$ROOT" ]]; then
-    say "Fetching the game into $ROOT (about 200 MB)"
-    git clone --depth 1 --single-branch -b "$BRANCH" "$REPO" "$ROOT"
-    return
+# Only the newest state, and of that only what the app is made of: documents and source art stay on GitHub (git sparse-checkout disable gets them).
+# First the list of files, which is small, then their contents in small parts, six at a time. GitHub closes a slow line after about ten
+# minutes, and git cannot go on with a download that broke off: in one go the game never arrived at 100 KB/s.
+PART='
+for try in 1 2; do
+  if git -C "$ROOT" -c http.version=HTTP/1.1 -c http.lowSpeedLimit=300 -c http.lowSpeedTime=60 -c fetch.negotiationAlgorithm=noop -c gc.auto=0 \
+    -c maintenance.auto=false fetch -q --no-tags --no-write-fetch-head --filter=blob:none --stdin origin <"$1" 2>"$1.log"; then
+    mv "$1" "$1.in"; : >failed; set -- *.in; printf "\r  %s of %s parts " "$#" "$COUNT"; exit 0
   fi
-  local had
-  [[ "$(git -C "$ROOT" symbolic-ref --short HEAD 2>/dev/null)" == "$BRANCH" ]] || return 1
-  had="$(git -C "$ROOT" rev-parse -q --verify "refs/remotes/origin/$BRANCH")"
-  [[ -n "$had" && "$(git -C "$ROOT" rev-parse HEAD)" == "$had" ]] || return 1                          # commits of the owner's own
-  [[ -z "$(git -C "$ROOT" status --porcelain | grep -vE '(\.import|\.uid|\.DS_Store)"?$')" ]] || return 1       # or changes: those three come by themselves
-  say "Fetching what is new into $ROOT"
-  git -C "$ROOT" fetch --depth 1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" && git -C "$ROOT" reset -q --hard "refs/remotes/origin/$BRANCH"
+  sleep 2
+done
+echo "$1" >>failed
+(($(wc -l <failed) < 12)) || exit 255' # twelve in a row: this round is given up. What is still missing is asked for again, in smaller parts
+missing() { # the files of a state whose contents are not here yet, by hash: so the big ones do not end up in one part
+  local want
+  if [[ "$(git -C "$ROOT" config core.sparseCheckout)" == true ]]; then
+    want="$(git -C "$ROOT" ls-tree "$1" && git -C "$ROOT" ls-tree -r "$1" game tools)" || return 1       # the top folder's own files too
+  else
+    want="$(git -C "$ROOT" ls-tree -r "$1")" || return 1
+  fi
+  git -C "$ROOT" rev-list --objects --missing=print "$1^{tree}" | sed -n 's/^?//p' | sort | comm -12 - <(awk '{print $3}' <<<"$want" | sort -u)
+}
+get_files() { # state
+  local dir size blob path
+  dir="$(git -C "$ROOT" rev-parse --absolute-git-dir)/parts" || return 1
+  for size in 20 4; do
+    rm -rf "$dir"
+    mkdir -p "$dir" && missing "$1" >"$dir/list" || return 1
+    [[ -s "$dir/list" ]] || break
+    (
+      cd "$dir" && split -l "$size" -a 4 list p && rm list || exit 1
+      set -- p*
+      export ROOT COUNT=$#
+      printf '%s\n' "$@" | xargs -P 6 -n 1 "$BASH" -c "$PART" _ 2>/dev/null
+    ) || [[ $size == 20 ]] || { echo; cat "$dir"/*.log 2>/dev/null | tail -1; return 1; }
+    echo
+  done
+  for blob in $(missing "$1"); do       # too big for this line even so: from its own address, in pieces
+    path="$(git -C "$ROOT" ls-tree -r "$1" | awk -F '\t' -v b="$blob" 'index($1, b) {print $2; exit}')"
+    path="$RAW/$(git -C "$ROOT" rev-parse "$1")/$path"
+    size="$(curl -fsIL --connect-timeout 20 --retry 4 "$path" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n = $2} END {print n + 0}')"
+    (( ${size:-0} > 0 )) && pieces "$path" 0 $((size - 1)) "$dir.$blob" || return 1
+    path="$(git -C "$ROOT" hash-object -w --no-filters "$dir.$blob")"
+    rm -f "$dir.$blob"
+    [[ "$path" == "$blob" ]] || return 1
+  done
+  [[ -z "$(missing "$1")" ]] && rm -rf "$dir"
+}
+get_project() { # 0 it is the newest state, 1 there is work of the owner's own in it, 2 it could not be fetched
+  ROOT="$1"
+  local git mark head had changes try new="refs/fourfold/new"
+  [[ -e "$ROOT" ]] || { mkdir -p "$ROOT/.git" && : >"$ROOT/.git/unfinished"; } || return 2
+  ROOT="$(cd "$ROOT" && pwd)" || return 1
+  # The mark: empty while the first fetch is not complete, not empty while the files are being changed. Without it, a copy that was cut short
+  # would look like the owner's own work.
+  if [[ -e "$ROOT/.git/unfinished" ]] && ! git --git-dir="$ROOT/.git" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    say "Fetching the game into $ROOT (about 170 MB)"
+    git init -q "$ROOT" && git -C "$ROOT" symbolic-ref HEAD "refs/heads/$BRANCH" && git -C "$ROOT" config remote.origin.url "$REPO" &&
+      git -C "$ROOT" config remote.origin.fetch "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" &&
+      git -C "$ROOT" sparse-checkout set --cone game tools || return 2
+    git="$ROOT/.git"; mark="$git/unfinished"
+  else
+    git="$(git -C "$ROOT" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
+    mark="$git/unfinished"
+    [[ "$(git -C "$ROOT" symbolic-ref --short HEAD 2>/dev/null)" == "$BRANCH" ]] || return 1
+    head="$(git -C "$ROOT" rev-parse HEAD)"
+    had="$(git -C "$ROOT" rev-parse -q --verify "refs/remotes/origin/$BRANCH")"
+    [[ "$head" == "$had" || "$head" == "$(git -C "$ROOT" rev-parse -q --verify "$new")" ]] || return 1       # commits of the owner's own
+    # What is fetched below leaves gaps in a full copy, and git's cleaning up does not mind other branches then: hands off.
+    [[ "$(git -C "$ROOT" config remote.origin.promisor)" == true ||
+      -z "$(git -C "$ROOT" for-each-ref --format='%(refname)' refs/heads refs/stash | grep -vxF "refs/heads/$BRANCH")" ]] || return 1
+    if [[ ! -s "$mark" ]]; then
+      rm -f "$mark"
+      changes="$(git -C "$ROOT" status --porcelain --untracked-files=all | grep -vE '(\.import|\.uid|\.DS_Store)"?$')"       # those three come by themselves
+      # An export writes project.godot anew: another order, and without what is Godot's default. Nothing in it is new then.
+      if [[ "$changes" == " M game/project.godot" && -z "$(grep -vE '^(;|$)' "$ROOT/game/project.godot" |
+        grep -vxF -f <(git -C "$ROOT" show HEAD:game/project.godot | grep .))" ]]; then
+        git -C "$ROOT" checkout -q -- game/project.godot && changes=""
+      fi
+      [[ -z "$changes" ]] || return 1
+    fi
+    say "Fetching what is new into $ROOT"
+  fi
+  find "$git" -maxdepth 1 -name '*.lock' -mmin +5 -delete       # left by a git that was killed
+  for try in 1 2 3; do
+    git -C "$ROOT" fetch -q --no-tags --depth 1 --refmap= --filter=blob:none origin "+refs/heads/$BRANCH:$new" 2>"$git/fetch.log" && break
+    [[ $try == 3 ]] && { cat "$git/fetch.log"; return 2; }
+    sleep 3
+  done
+  get_files "$new" && echo changing >"$mark" && git -C "$ROOT" reset -q --hard "$new" &&
+    git -C "$ROOT" update-ref "refs/remotes/origin/$BRANCH" "$new" && rm -f "$mark" || return 2
 }
 if [[ -z "$ROOT" ]]; then
   agree
+  trap 'echo; exit 130' INT       # or Ctrl-C would only end the fetching, and it went on with an old state
   DIR="${DIR:-$HOME/Fourfold}"
-  if ! get_project "$DIR"; then       # never touch work of the owner's own: take a second folder
-    echo "$DIR stays as it is: there is work of its own in it, or it could not be brought up to date. Using $DIR-latest instead."
-    if ! get_project "$DIR-latest"; then
-      [[ -f "$ROOT/tools/scripts/ipad.sh" ]] || stop "The game could not be fetched. The messages above say why."
-      echo "$ROOT is not brought up to date for the same reason. Going on with what is in it."
-    fi
+  get_project "$DIR"; GOT=$?
+  if [[ $GOT == 1 ]]; then       # never touch work of the owner's own: take a second folder
+    echo "$DIR stays as it is: there is work of its own in it. Using $DIR-latest instead."
+    get_project "$DIR-latest"; GOT=$?
+  fi
+  if [[ $GOT != 0 ]]; then
+    [[ -f "$ROOT/tools/scripts/ipad.sh" && ! -e "$ROOT/.git/unfinished" ]] ||
+      stop "The game could not be fetched completely. Start this again: it goes on from where it stopped."
+    [[ $GOT == 1 ]] && echo "$ROOT is not brought up to date: there is work of its own in it too." || echo "What is new could not be fetched."
+    echo "Going on with what is in $ROOT."
   fi
   exec bash "$ROOT/tools/scripts/ipad.sh"
 fi
@@ -204,26 +316,29 @@ get_godot() {
     if is_godot "$g"; then export GODOT_BIN="$g"; return 0; fi
   done
   say "Fetching Godot $VER (170 MB)"
-  fetch "$GET/Godot_v$VER-stable_macos.universal.zip" "$GODOT_SUM" "$MAC/godot.zip" && unzip -qo "$MAC/godot.zip" -d "$MAC" && rm -f "$MAC/godot.zip"
+  g="$MAC/godot-$VER.zip"
+  pieces "$GET/Godot_v$VER-stable_macos.universal.zip" 0 $((GODOT_SIZE - 1)) "$g" || return 1
+  echo "$GODOT_SUM  $g" | shasum -a 512 -c - >/dev/null 2>&1 || { rm -f "$g"; return 1; }
+  unzip -qo "$g" -d "$MAC" && rm -f "$g"
   export GODOT_BIN="$MAC/Godot.app/Contents/MacOS/Godot"
   is_godot "$GODOT_BIN"
 }
-get_godot || stop "Godot could not be fetched. Get $VER from godotengine.org, put it into Applications, start this again."
+get_godot || stop "Godot could not be fetched. Start this again: it goes on from where it stopped. Or get $VER from godotengine.org and put it into Applications."
 
 # Godot's templates for all systems are one file of 1.3 GB. The one for iOS is a stretch of 200 MB in it: with the head and the tail of a
 # .gz file around that stretch, gunzip unpacks it.
 get_template() {
-  local dir="$HOME/Library/Application Support/Godot/export_templates/$VER.stable" size
+  local dir="$HOME/Library/Application Support/Godot/export_templates/$VER.stable" part="$MAC/template-$VER.part" size
   size="$(wc -c 2>/dev/null <"$dir/ios.zip")"
   (( ${size:-0} == 202976946 )) && return 0
   say "Fetching Godot's template for iOS (200 MB)"
   mkdir -p "$dir"
-  curl -fL --retry 4 --retry-delay 3 --progress-bar -r 447028165-645471036 -o "$MAC/template.part" "$GET/Godot_v$VER-stable_export_templates.tpz" || return 1
-  { printf '\037\213\010\000\000\000\000\000\000\003'; cat "$MAC/template.part"; printf '\065\363\227\064\262\056\031\014'; } | gunzip >"$MAC/ios.zip"
-  echo "$TEMPLATE_SUM  $MAC/ios.zip" | shasum -a 512 -c - >/dev/null 2>&1 || return 1
-  mv "$MAC/ios.zip" "$dir/ios.zip" && printf '%s\n' "$VER.stable" >"$dir/version.txt" && rm -f "$MAC/template.part"
+  pieces "$GET/Godot_v$VER-stable_export_templates.tpz" 447028165 645471036 "$part" || return 1
+  { printf '\037\213\010\000\000\000\000\000\000\003'; cat "$part"; printf '\065\363\227\064\262\056\031\014'; } | gunzip >"$MAC/ios.zip"
+  echo "$TEMPLATE_SUM  $MAC/ios.zip" | shasum -a 512 -c - >/dev/null 2>&1 || { rm -f "$part" "$MAC/ios.zip"; return 1; }
+  mv "$MAC/ios.zip" "$dir/ios.zip" && printf '%s\n' "$VER.stable" >"$dir/version.txt" && rm -f "$part"
 }
-get_template || stop "The template could not be fetched. In Godot: Editor ▸ Manage Export Templates ▸ Download, then start this again."
+get_template || stop "The template could not be fetched. Start this again: it goes on from where it stopped. Or in Godot: Editor ▸ Manage Export Templates ▸ Download."
 
 say "Preparing pictures, models and sounds (minutes the first time, seconds later)"
 "$ROOT/tools/scripts/godot.sh" --headless --import >"$WORK/import.log" 2>&1 || { tail -5 "$WORK/import.log"; echo "  (going on; the whole log is build/ios_build/import.log)"; }

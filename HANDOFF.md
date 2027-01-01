@@ -41,6 +41,8 @@ The first device session decides most of what comes next: follow the checklist i
 ## Setting up
 - **Mac:** only Xcode. The line at the top of `tools/scripts/ipad.sh`, pasted into the Terminal, does the rest: it finds Xcode wherever it lies, fetches
   the project into `~/Fourfold`, Godot 4.7.2 and its iOS template, and says what only the owner can do (Apple ID, cable, Developer Mode).
+  It fetches in small parts and goes on where it stopped when the line breaks off. Only `game` and `tools` are there; documents and source art
+  come with `git sparse-checkout disable`.
   To work on the game there: Godot 4.7.2 (standard) in `/Applications`, open `~/Fourfold/game`.
 - **Cloud container:** `tools/scripts/setup_cloud.sh`, then `tools/scripts/test_all.sh --import`.
 - **Making assets again** (optional): Blender 4.5 LTS, Python 3 with numpy and scipy. `docs/ASSET_MANIFEST.md` names the script behind every asset.
