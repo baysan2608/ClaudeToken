@@ -17,7 +17,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answerfly,answersdone,pauseanswers,answerspage,runs,runson,dayrun,boon,runend,dayend"
+const ALL := "title,coach,fold,banner,play,land,great,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answerfly,answersdone,pauseanswers,answerspage,runs,runson,dayrun,boon,runend,dayend"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -184,7 +184,7 @@ func _settled() -> void:
 		return calm[0] >= 4)
 
 
-const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
+const STAGED := {"land": "open_land", "great": "open_land", "intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
 	"trial": "stone_rain", "trialaim": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
 	"answers": "answers@stone", "answershalf": "answers@ice", "answerfly": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice",
 	"dayrun": "gauntlet@1-1-d20261230", "boon": "gauntlet@0-1-s25", "runend": "gauntlet@4-1-s25", "dayend": "gauntlet@4-1-d20261230"}
@@ -228,6 +228,8 @@ func _shot(shot: String) -> void:
 			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
 		"play", "aim", "threat", "low":
 			await _fight(shot)
+		"land", "great":
+			await _land(shot)
 		"plate":
 			await _frames(30)
 			await _until(func() -> bool: return game.activity._fade_a <= 0.0)
@@ -474,6 +476,25 @@ func _stage(shot: String) -> void:
 			await _until(func() -> bool: return a.lesson.done() and a._next_t < 2.4)
 	game._paused = true
 	await _frames(2)
+
+
+## The open land: one walks and reads the first words, or gathers a great form (the picture is a film then, and only its button is left).
+func _land(shot: String) -> void:
+	var c := game.hub.touch
+	var l := c.get_layout()
+	await _frames(20)
+	if shot == "land":
+		await _until(func() -> bool: return game.hud._land_a > 0.95)
+		c._input(_ev(0, l.stick_ghost, true))
+		c._input(_drag(0, l.stick_ghost + Vector2(0.1, -0.8) * l.stick_radius))
+		await _frames(24)
+		return
+	game.player.element = int(_arg("element", "2")) as Sim.Element
+	var t := l.centers[Id.GREAT]
+	c._input(_ev(2, t, true))
+	c._input(_drag(2, t + Vector2(-0.3, -0.5) * l.aim_radius))
+	await _until(func() -> bool: return game.player.action != null and float(game.player.action.data.get("power", 0.0)) > 0.85)
+	await _frames(10)
 
 
 ## A staged moment of play: fingers down, gauges part spent, one challenge step done.

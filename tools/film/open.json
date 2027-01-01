@@ -1,14 +1,21 @@
 {
 	"size": [1280, 536],
-	"scenes": {"open": {"play": "show_open", "args": "--nohud"}},
+	"scenes": {
+		"open_ride": {"play": "show_open", "args": "--nohud"},
+		"open_earth": {"play": "show_open", "args": "--nohud"},
+		"open_water": {"play": "show_open", "args": "--nohud"},
+		"open_fire": {"play": "show_open", "args": "--nohud"},
+		"open_air": {"play": "show_open", "args": "--nohud"},
+		"open_end": {"play": "show_open", "args": "--nohud"}
+	},
 	"film": [
-		{"scene": "open", "s": [0.6, 6.9], "caption": "FOURFOLD", "small": "The open land"},
-		{"scene": "open", "s": [8.2, 13.4], "hard": true},
-		{"scene": "open", "s": [14.45, 23.6], "caption": "EARTH"},
-		{"scene": "open", "s": [25.7, 35.0], "caption": "WATER"},
-		{"scene": "open", "s": [37.05, 46.3], "caption": "FIRE"},
-		{"scene": "open", "s": [47.1, 57.1], "caption": "AIR"},
-		{"scene": "open", "s": [57.2, 65.6], "hard": true}
+		{"scene": "open_ride", "s": [0.6, 5.8], "caption": "FOURFOLD", "small": "The open land"},
+		{"scene": "open_ride", "s": [8.6, 12.4], "hard": true},
+		{"scene": "open_earth", "s": [14.45, 22.8], "caption": "EARTH"},
+		{"scene": "open_water", "s": [25.7, 34.0], "caption": "WATER"},
+		{"scene": "open_fire", "s": [37.05, 45.6], "caption": "FIRE"},
+		{"scene": "open_air", "s": [47.1, 55.8], "caption": "AIR"},
+		{"scene": "open_end", "s": [57.6, 62.6], "hard": true}
 	],
-	"end": {"seconds": 4.0, "still": ["open", 65.4], "title": "FOURFOLD", "lines": ["RECORDED IN THE GAME ITSELF"]}
+	"end": {"seconds": 4.0, "still": ["open_end", 62.5], "title": "FOURFOLD", "lines": ["RECORDED IN THE GAME ITSELF"]}
 }
