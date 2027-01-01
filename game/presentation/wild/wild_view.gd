@@ -63,6 +63,7 @@ var _repaint := false
 var _rings: Array[Vector4] = []
 var _embers: Array[Vector4] = []
 var _storm := Vector4.ZERO
+var _wide := 0.75
 
 
 func setup(m: WildMap, theme: Dictionary, shared: Dictionary, quality: int) -> void:
@@ -135,7 +136,7 @@ func dim(k: float) -> void:
 	if env == null:
 		return
 	var calm := VfxMaterials.flash_scale()
-	var e := float(_theme.exposure) * (1.0 - 0.34 * k) * (1.0 + 1.5 * greats.heat * calm)
+	var e := float(_theme.exposure) * (1.0 - 0.62 * k) * (1.0 + 1.5 * greats.heat * calm)
 	if absf(e - env.tonemap_exposure) > 0.002:
 		env.tonemap_exposure = e
 
@@ -219,7 +220,11 @@ func _tread() -> void:
 	var spots := PackedVector4Array()
 	for a in world.actors:
 		if spots.size() < WildGrass.FEET and a.pos.distance_to(eye) < 30.0:
-			spots.append(Vector4(a.pos.x, a.pos.z, 0.75, 1.0 if a.grounded else 0.0))
+			var wide := 0.75
+			if a.action != null and a.action.id == "great":      # what is gathered presses it down all round them
+				wide = lerpf(2.0, 7.5, float(a.action.data.power))
+			_wide = lerpf(_wide, wide, 0.06) if a.id == 1 or spots.is_empty() else wide
+			spots.append(Vector4(a.pos.x, a.pos.z, _wide if spots.is_empty() else wide, 1.0 if a.grounded else 0.0))
 	grass.feet(spots)
 
 

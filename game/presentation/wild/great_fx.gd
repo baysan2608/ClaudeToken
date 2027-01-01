@@ -60,8 +60,8 @@ func setup(view: WildView, shared: Dictionary) -> void:
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = LIT
 	_lamp.light_energy = 0.0
-	_lamp.omni_range = 60.0
-	_lamp.omni_attenuation = 1.3
+	_lamp.omni_range = 95.0
+	_lamp.omni_attenuation = 1.0
 	_lamp.light_specular = 0.3
 	_lamp.visible = false
 	add_child(_lamp)
@@ -482,7 +482,7 @@ func look(eye: Vector3, dt: float) -> void:
 		lamp_at = _view.fires.centre + Vector3.UP * 3.0
 	_lamp_k = lerpf(_lamp_k, lamp, 1.0 - exp(-dt * 18.0))
 	_lamp.visible = _lamp_k > 0.05
-	_lamp.light_energy = _lamp_k * VfxMaterials.flash_scale() if _flash > 0.0 else _lamp_k
+	_lamp.light_energy = _lamp_k * 9.0 * (VfxMaterials.flash_scale() if _flash > 0.0 else 1.0)
 	_lamp.position = lamp_at if lamp > 0.0 else _lamp.position
 	_view.puffs.lit_by(_lamp.position, 46.0 if _lamp_k > 0.05 else 0.0, Vector3(1.0, 0.42, 0.13) * _lamp_k * 0.55)
 	_view.glow(spots)

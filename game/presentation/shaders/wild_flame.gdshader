@@ -45,10 +45,10 @@ void fragment() {
 	mediump float n = a.r * 0.62 + b.g * 0.38;
 	float x = abs(v_uv.x - 0.5 + (a.g - 0.5) * 0.32 * v_uv.y) * 2.0;
 	// wide and even at the foot, torn into tongues above
-	mediump float body = (1.0 - smoothstep(0.35, 1.0, x + v_uv.y * 0.35)) * (1.0 - v_uv.y * 0.78);
-	mediump float f = smoothstep(0.34, 0.80, body * (0.62 + 0.38 * v_how.r) + n * 0.86 - 0.42 * v_uv.y - 0.16);
-	f *= smoothstep(0.0, 0.05, v_uv.y) * v_how.r;
-	mediump vec3 c = vec3(1.0, 0.24 + 0.46 * f, 0.02 + 0.30 * f * f) * (f * f * 4.6 + f * 0.9);
+	mediump float body = (1.0 - smoothstep(0.30, 1.0, x + v_uv.y * 0.35)) * (1.0 - v_uv.y * 0.74);
+	mediump float f = smoothstep(0.52, 1.02, n * 1.05 + body * (0.45 + 0.27 * v_how.r) - 0.22 * v_uv.y - 0.08);
+	f *= smoothstep(0.0, 0.06, v_uv.y) * min(v_how.r * 2.0, 1.0);
+	mediump vec3 c = vec3(1.0, 0.20 + 0.42 * f, 0.015 + 0.20 * f * f) * (f * f * 2.6 + f * 0.7);
 	ALBEDO = c * v_air.a;
 	ALPHA = f * 0.35;
 }

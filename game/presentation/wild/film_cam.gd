@@ -179,7 +179,7 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 		var k := 0.35 + 0.65 * power
 		on = 1.0
 		_great = null
-		dim = maxf(dim, minf(dim + _real * 0.9, [0.25, 0.30, 0.55, 0.65][me.action.element] * k))
+		dim = maxf(dim, minf(dim + _real * 0.9, [0.30, 0.35, 0.85, 0.75][me.action.element] * k))
 		match me.action.element:
 			Sim.Element.EARTH:       # low, close to the trembling ground, the stones between lens and player
 				eye = me.pos - way * lerpf(6.0, 9.5, k) + right * 1.9 + Vector3(0, 0.9 + 0.3 * k, 0)
@@ -190,8 +190,8 @@ func _staged(dt: float, player_pos: Vector3) -> void:
 				at = me.pos + way * 8.0 + Vector3(0, 2.2 + 0.6 * k, 0)
 				lens = lerpf(52.0, 64.0, k)
 			Sim.Element.FIRE:        # from the grass up at the sun over their hands
-				eye = me.pos - way * lerpf(8.0, 15.0, k) + right * 2.4 + Vector3(0, 0.8, 0)
-				at = me.pos + Vector3(0, lerpf(4.5, 8.4, k), 0) + way * 2.0
+				eye = me.pos - way * lerpf(8.0, 17.5, k) + right * 2.4 + Vector3(0, 1.15, 0)
+				at = me.pos + Vector3(0, lerpf(4.5, 8.9, k), 0) + way * 2.0
 				lens = lerpf(56.0, 68.0, k)
 			Sim.Element.AIR:
 				eye = me.pos - way * lerpf(7.5, 12.5, k) + right * 2.2 + Vector3(0, 0.9, 0)

@@ -58,6 +58,7 @@ void vertex() {
 	float patchy = smoothstep(0.22, 0.60, g1.g * 0.6 + g2.g * 0.55);
 	float tall = mix(0.45, 1.25, patchy) * (1.0 - 0.45 * flower);
 	if (flower > 0.5) there *= smoothstep(0.50, 0.62, g1.b * 0.5 + g2.b * 0.6);
+	there *= smoothstep(1.3, 3.4, distance(vec3(foot.x, h + 0.3, foot.y), INV_VIEW_MATRIX[3].xyz));      // none right before the lens
 	float k = there * tall;
 
 	vec3 p = turn * VERTEX * k;

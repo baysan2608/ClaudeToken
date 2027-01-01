@@ -146,8 +146,7 @@ func _great() -> void:
 
 
 func _still(nm: String) -> void:
-	for i in 2:
-		RenderingServer.force_draw(false)
+	RenderingServer.force_draw(false)
 	var img := root.get_texture().get_image()
 	img.save_png(out.path_join(nm + ".png"))
 	print("[wild] %s: %d draws, %d k primitives, %d objects" % [nm, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),

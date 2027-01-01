@@ -82,8 +82,9 @@ void fragment() {
 	mediump float alpha = clamp(a * v_col.a * smoothstep(0.0, 1.0, v_k.w), 0.0, 1.0);
 	mediump vec3 hot = vec3(0.0);
 	if (v_k.y > 0.0) {      // fire in it: brightest where the folds are deep, gone from the rim inwards
-		mediump float h = v_k.y * smoothstep(0.10, 0.75, (1.0 - t.b) * 0.55 + g.r * 0.55 + v_k.y * 0.35) * t.a;
-		hot = vec3(1.0, 0.28 + 0.34 * h, 0.03 + 0.24 * h * h) * (h * h * 9.0 + h * 1.2);
+		mediump float h = v_k.y * smoothstep(0.22, 0.95, (1.0 - t.b) * 0.50 + g.r * 0.62 + v_k.y * 0.24) * t.a;
+		hot = mix(vec3(0.55, 0.05, 0.004) * h * 3.0, vec3(1.0, 0.36, 0.05) * 2.4, smoothstep(0.12, 0.50, h));
+		hot = mix(hot, vec3(1.0, 0.72, 0.36) * 4.6, smoothstep(0.50, 0.95, h));
 		c *= 1.0 - 0.75 * v_k.y;
 	}
 	ALBEDO = c * alpha + hot * alpha * v_air.a;
