@@ -25,6 +25,7 @@ class Tile:
 	var seen := 0
 	var busy := false
 	var again := false           # the ground has changed since it was asked for
+	var old := false             # ... since it was made
 	var shown := false
 
 
@@ -287,8 +288,8 @@ func _tile(key: Vector3i) -> Tile:
 		t.key = key
 		_tiles[key] = t
 	t.seen = _tick
-	if t.land == null and not t.busy:
-		_queue.append([_away(key.x, key.y, key.z) / WildTiles.span(key.x) - key.x * 4.0, key])
+	if (t.land == null or t.old) and not t.busy:
+		_queue.append([_away(key.x, key.y, key.z) / WildTiles.span(key.x) - key.x * 4.0 if t.land == null else key.x - 50.0, key])
 	return t
 
 
@@ -365,10 +366,11 @@ func _feed() -> void:
 				_start(_make_chunk.bind(what))
 			continue
 		var t: Tile = _tiles.get(what)
-		if t == null or t.busy:
+		if t == null or t.busy or t.land != null and not t.old:
 			continue
 		t.busy = true
 		t.again = false
+		t.old = false
 		_start(_make_tile.bind(what, _known(what), range_of((what as Vector3i).x)))
 
 
@@ -447,6 +449,7 @@ func _collect() -> bool:
 			t.water.queue_free()
 			t.water = null
 		if t.again:
+			t.old = true
 			_queue.append([-50.0, t.key])
 	if anew and eye.x != INF:
 		_choose()
@@ -493,6 +496,7 @@ func _anew(k: Vector2i, urgent: float) -> void:
 			if t.busy:
 				t.again = true
 			else:
+				t.old = true
 				_queue.append([urgent + l, t.key])
 
 

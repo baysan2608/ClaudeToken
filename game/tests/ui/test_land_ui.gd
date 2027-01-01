@@ -128,6 +128,36 @@ func test_the_film() -> void:
 		_done()
 
 
+## The ground is torn up while the lens is under way: in the end every tile shown lies where one stands.
+func test_the_ground_seen_is_the_ground_stood_on() -> void:
+	_enter("open_land")
+	var v := g.arena_view.wild
+	var m := g.world.wild.map
+	var at := v.eye
+	for i in 24:
+		m.mound(Vector3(at.x + 3.0 * i - 30.0, 0, at.z - 20.0 + i), 7.0, 2.0)
+		if i % 6 == 3:
+			m.crater(Vector3(at.x - 31.0, 0, at.z - 2.0 * i), 9.0, 3.0)
+		v.look(at + Vector3(0, 0, -1.3 * i), Sim.DT)
+	for i in 4000:
+		if v._queue.is_empty() and v._jobs.is_empty() and v._done.is_empty() and v._stains.is_empty():
+			break
+		OS.delay_usec(1000)
+		v.look(v.eye, Sim.DT)
+	var off := 0.0
+	var tiles := 0
+	for t: WildView.Tile in v._tiles.values():
+		if not t.shown or t.key.x > 1:
+			continue
+		tiles += 1
+		var s := 1 << t.key.x
+		var p: PackedVector3Array = t.land.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for k in (WildTiles.N + 1) * (WildTiles.N + 1):
+			off = maxf(off, absf(p[k].y - m.height(t.key.y * WildTiles.N * s + p[k].x, t.key.z * WildTiles.N * s + p[k].z)))
+	check(tiles > 8 and off < 0.02, "%d tiles, at most %.2f m off" % [tiles, off])
+	_done()
+
+
 func test_the_first_words() -> void:
 	_enter("open_land")
 	_go(int((OpenLand.FIRST_S + 1.5) * 60.0))
