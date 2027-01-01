@@ -11,11 +11,11 @@ const SECTORS := 8
 const RISE := 26                 # ticks a tooth takes to come out of the ground
 const FADE := 3.0                # m over which one level of detail goes over into the next
 ## By tier: m to which the finest model is drawn, then the middle one.
-const TREES := [Vector2(6, 24), Vector2(10, 38), Vector2(15, 54)]
+const TREES := [Vector2(7, 32), Vector2(12, 56), Vector2(18, 84)]
 const ROCKS := [Vector2(14, 110), Vector2(22, 170), Vector2(32, 240)]
 const TEETH := [Vector2(34, 900), Vector2(55, 900), Vector2(85, 900)]
 ## Trees throw the shadow of a plainer model: m to which it is the middle one, then the plainest, as far as there are shadows.
-const SHADES := [Vector2(0, 64), Vector2(9, 100), Vector2(15, 170)]
+const SHADES := [Vector2(0, 64), Vector2(12, 110), Vector2(22, 170)]
 const SHADE := 16                # sector of what is there for its shadow only
 const NAMES: Array[String] = ["tree", "boulder", "block", "tooth"]
 const KINDS := [WildSeeds.TREES, WildSeeds.BOULDERS, WildSeeds.BLOCKS, Wild.TOOTH_KINDS]
@@ -267,7 +267,7 @@ static func _heap(heaps: Dictionary, k: Vector2i, one: PackedFloat32Array) -> vo
 	var at := Vector3(one[3], one[7], one[11])
 	var h: Array = heaps.get(k, [])
 	if h.is_empty():
-		heaps[k] = [one, at, at]
+		heaps[k] = [one.duplicate(), at, at]      # (packed arrays are shared: two heaps with the same first tree would grow as one)
 		return
 	var all: PackedFloat32Array = h[0]      # (`as` would make a copy)
 	all.append_array(one)
