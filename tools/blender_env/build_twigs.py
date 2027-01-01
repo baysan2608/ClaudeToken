@@ -309,11 +309,12 @@ def plates(s, wide, long, warp, lie=2.4, even=6):
     w, h = 256, 1024; r = rng(s); n = round(0.5 / wide * 4.0 / long); p = np.stack([r.random(n), r.random(n)], -1); q = np.array([0.5 / wide, 4.0 / long])
     for _ in range(even):      # the seeds push each other away until the plates are of similar size
         d = ((p[:, None] - p[None] + 0.5) % 1 - 0.5) * q; l = np.sqrt((d ** 2).sum(-1)) + 1e-9; p = (p + ((d / l[..., None]) * (np.clip(1.15 - l, 0, None) * 0.12)[..., None]).sum(1) / q) % 1
-    a = [spectral(1024, s + 2 + 2 * k, 1.9, 3, 70, aniso=(0.25, 1.0))[:, ::4] - 0.5 for k in range(2)]; x, y = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h); x, y = x + a[0] * warp * 10, y + a[1] * warp * 4
-    best, own = np.full((h, w), 9e9), np.zeros((h, w), int)
-    for k in range(n):
-        dx, dy = (x - p[k, 0] + 0.5) % 1 - 0.5, (y - p[k, 1] + 0.5) % 1 - 0.5; d = (dx * q[0]) ** 2 + (dy * q[1]) ** 2; m = d < best; best[m], own[m] = d[m], k
-    seam = (own != np.roll(own, 1, 0)) | (own != np.roll(own, 1, 1)); d = ndi.distance_transform_edt(~np.tile(seam, (3, 3)), sampling=(4.0 / h * lie, 0.5 / w))[h:2 * h, w:2 * w]
+    a = [spectral(1024, s + 2 + 2 * k, 2.2, 2, 30, aniso=(0.25, 1.0))[:, ::4] - 0.5 for k in range(2)]; x, y = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h); x, y = x + a[0] * warp * 10, y + a[1] * warp * 4
+    best, to, own = np.full((2, h, w), 9e9), np.zeros((2, h, w, 2)), np.zeros((h, w), int)
+    for k in range(n):      # the nearest seed and the one after it: the seam lies half-way
+        o = np.stack([((x - p[k, 0] + 0.5) % 1 - 0.5) * q[0], ((y - p[k, 1] + 0.5) % 1 - 0.5) * q[1]], -1); d = (o ** 2).sum(-1); m = d < best[0]
+        best[1][m], to[1][m] = best[0][m], to[0][m]; best[0][m], to[0][m], own[m] = d[m], o[m], k; m = ~m & (d < best[1]); best[1][m], to[1][m] = d[m], o[m]
+    g = to[0] - to[1] + 1e-9; d = (best[1] - best[0]) / (2 * np.hypot(g[..., 0] / wide, g[..., 1] / (long * lie)))
     return d, r.random(n)[own]
 
 
@@ -327,14 +328,14 @@ def barks():
         s = 9100 + 40 * i
         fibre = cut(spectral(1024, s + 3, 1.1, 20, 420, aniso=(0.25, 1.6))); broad = cut(spectral(1024, s + 6, 2.0, 1, 10, aniso=(0.25, 1.0))); rough = cut(spectral(1024, s + 9, 0.8, 30, 500, aniso=(0.25, 0.7)))
         if i == 0:      # pine: broad plates of thin scales, furrows between them
-            d, n = plates(s, 0.098, 0.86, 0.015, 4.0, 2); e, m = plates(s + 20, 0.055, 0.13, 0.012, 2.4, 2); deep = 0.35 + 1.1 * np.clip(0.5 * broad + 0.5 * rough, 0, 1); out = smooth(-0.004, 0.015, d + 0.009 * (fibre - 0.5)); flake = smooth(0.0, 0.0055, e)
-            h = out * (0.66 + 0.24 * m + 0.10 * flake); c = lerp(to_lin(srgb("5C4A3E")), to_lin(srgb("8A6E5C")), np.clip(smooth(0.0, 0.6, out) + 0.5 * (1 - deep), 0, 1)[..., None]); c = lerp(c, to_lin(srgb("9A8878")) * (0.80 + 0.30 * m + 0.10 * n)[..., None], (smooth(0.30, 1.0, out) * (0.35 + 0.50 * smooth(0.25, 0.75, 0.35 * n + 0.65 * broad)))[..., None])
-            c = c * (1 - 0.26 * (1 - flake) * out)[..., None]
+            d, n = plates(s, 0.098, 0.86, 0.015, 4.0, 2); e, m = plates(s + 20, 0.046, 0.10, 0.012, 2.4, 2); out = smooth(0.004, 0.036, d + 0.016 * (fibre - 0.5) + 0.012 * (rough - 0.5)); flake = smooth(0.0, 0.0075, e)
+            h = out * (0.62 + 0.26 * m + 0.12 * n) * (0.80 + 0.20 * flake); c = lerp(to_lin(srgb("6B4C38")), to_lin(srgb("93745E")), smooth(0.0, 0.5, out)[..., None]); c = lerp(c, to_lin(srgb("998777")) * (0.72 + 0.38 * m + 0.16 * n)[..., None], (smooth(0.25, 1.0, out) * (0.25 + 0.60 * smooth(0.25, 0.75, 0.35 * n + 0.65 * broad)))[..., None])
         else:      # old olive or oak: long ridges that part and meet again, broken across
-            d, n = plates(s, 0.062, 0.62, 0.012, 3.5); e, m = plates(s + 20, 0.060, 0.090, 0.008); out = smooth(-0.003, 0.010, d + 0.006 * (fibre - 0.5)); flake = smooth(0.0, 0.0035, e)
-            h = out * (0.82 + 0.10 * m + 0.08 * flake); c = lerp(to_lin(srgb("5A5146")), to_lin(srgb("978C7C")) * (0.82 + 0.20 * n + 0.14 * m)[..., None], smooth(0.05, 0.95, out)[..., None]); c = c * (1 - 0.16 * (1 - flake) * out)[..., None]
-        up = ndi.gaussian_filter(h, (1.2, 1.0), mode="wrap"); side = np.clip((np.roll(up, -2, 0) - np.roll(up, 2, 0)) * 0.5, -0.2, 0.2)      # light from above on the upper rims
-        c = c * ((0.76 + 0.48 * fibre) * (0.88 + 0.24 * rough) * (0.84 + 0.32 * broad) * (1 + side))[..., None]
+            d, n = plates(s, 0.062, 0.62, 0.012, 3.5); e, m = plates(s + 20, 0.050, 0.080, 0.008); out = smooth(0.001, 0.021, d + 0.010 * (fibre - 0.5) + 0.007 * (rough - 0.5)); flake = smooth(0.0, 0.006, e)
+            h = out * (0.72 + 0.20 * m + 0.08 * n) * (0.80 + 0.20 * flake); c = lerp(to_lin(srgb("665A4B")), to_lin(srgb("928878")) * (0.78 + 0.24 * n + 0.20 * m)[..., None], smooth(0.05, 0.95, out)[..., None])
+        h = h + 0.10 * (fibre - 0.5) + 0.12 * (rough - 0.5); near = lambda r: ndi.gaussian_filter(h, (r / 0.0039, r / 0.00195), mode="wrap"); deep = np.maximum(near(0.006) - h, 0) + np.maximum(near(0.018) - h, 0); proud = np.maximum(h - near(0.018), 0)      # shade gathers in the furrows, the ridges catch the light
+        up = near(0.004); side = np.clip((np.roll(up, -2, 0) - np.roll(up, 2, 0)) * 0.8, -0.25, 0.25)      # light from above on the upper rims
+        c = c * (np.exp(-1.7 * deep) * (1 + 0.45 * proud) * (0.78 + 0.44 * fibre) * (0.84 + 0.32 * rough) * (0.84 + 0.32 * broad) * (1 + side))[..., None]
         c = c.reshape(512, 2, 64, 4, 3).mean((1, 3)); c[..., :2] *= MEAN[i] / c[..., :2].mean((0, 1)); both.append(c)
     return np.concatenate(both)
 

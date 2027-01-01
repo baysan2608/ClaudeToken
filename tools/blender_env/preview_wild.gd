@@ -1,6 +1,6 @@
 extends SceneTree
-## Renders the models of the open land (build_wild.py) in the light of dusk on a plain meadow, near and far, and prints what each of them costs.
-##   tools/scripts/godot.sh --render --resolution 1280x720 -s $PWD/tools/blender_env/preview_wild.gd -- <outdir> [view,view..|all|group..] [quality]
+## Renders the models of the open land (build_wild.py) on a plain meadow, near and far, and prints what each of them costs.
+##   tools/scripts/godot.sh --render --resolution 1280x720 -s $PWD/tools/blender_env/preview_wild.gd -- <outdir> [view,view..|all|group..] [quality] [dusk|morning|storm]
 ## The ground and the stones have small shaders of their own here (below); the trees use env_foliage as it is.
 const KIT := "res://assets/wild/wild_kit.glb"
 const TREES := 5
@@ -29,6 +29,7 @@ render_mode ambient_light_disabled, fog_disabled, specular_disabled;
 #include "res://presentation/shaders/env_light.gdshaderinc"
 uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float wetness = 0.0;
 varying vec3 v_w;
 void vertex() { v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -36,6 +37,7 @@ void fragment() {
 	vec4 d = texture(detail_tex, v_w.xz / 4.0);
 	vec2 q = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * v_w.xz / 11.0;
 	c.rgb *= mix(1.0, texture(color_tex, q).g * 6.0, 0.45);      // a second look at the same tile, larger and turned: no repeat shows
+	c.rgb *= 1.0 - 0.30 * wetness;
 	vec3 n = normalize(vec3(d.r * 2.0 - 1.0, sqrt(max(1.0 - dot(d.rg * 2.0 - 1.0, d.rg * 2.0 - 1.0), 0.05)), -(d.g * 2.0 - 1.0)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec4 f = env_fog(v_w, INV_VIEW_MATRIX[3].xyz);
@@ -66,6 +68,7 @@ uniform float ground = 0.0;                    // where the ground is in the mod
 uniform float soiled = 0.25;                   // up to here (share of its size) earth clings to it
 uniform vec3 earth = vec3(0.085, 0.055, 0.033);
 uniform float plain = 0.0;                     // 1: clay, to judge the shape
+uniform float wetness = 0.0;
 varying vec3 v_p;
 varying vec3 v_n;
 varying vec3 v_w;
@@ -118,6 +121,7 @@ void fragment() {
 	c.rgb = mix(c.rgb, c.rgb * 1.22 + vec3(0.05, 0.04, 0.03), COLOR.g * 0.6);
 	c.rgb = mix(c.rgb, vec3(0.50, 0.40, 0.28), 0.25 * smoothstep(0.55, 0.95, wn.y));      // dust and sun on top
 	c.rgb = mix(c.rgb, earth * (0.6 + 0.8 * c.a), 0.85 * smoothstep(1.0, 0.15, v_up + (1.0 - c.a) * 0.5 - k.x * 0.4));
+	c.rgb *= 1.0 - 0.45 * wetness;      // wet stone is dark
 	c = mix(c, vec4(0.42, 0.42, 0.42, 1.0), plain);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float ao = c.a * COLOR.r;
@@ -168,6 +172,7 @@ func _initialize() -> void:
 	root.add_child(_view)
 	root.add_child(_cam)
 	ArenaView._veiled = true      # no curtain before the first pictures
+	_view.theme = a[3] if a.size() > 3 else "dusk"
 	_view.build(WildMap.make_wild(), int(a[2]) if a.size() > 2 else 2)
 	_view.sun.directional_shadow_max_distance = 90.0
 	_load()
@@ -198,7 +203,7 @@ func _load() -> void:
 			tri += m.surface_get_array_index_len(s) / 3
 		var b := m.get_aabb()
 		print("[kit] %-12s %5d triangles  %5d corners  from %s to %s" % [k, tri, (m.surface_get_arrays(0)[0] as PackedVector3Array).size(), b.position.snappedf(0.01), b.end.snappedf(0.01)])
-	var leaf := _view.material_for("leaf", "foliage", {"albedo_tex": load("res://assets/textures/foliage.png"), "packed": 1.0, "far": 1.0, "wind": 1.0, "haze": Vector4.ZERO, "through": ArenaView.THEMES.dusk.through, "tint": Color(1.10, 1.06, 1.0)})
+	var leaf := _view.material_for("leaf", "foliage", {"albedo_tex": load("res://assets/textures/foliage.png"), "packed": 1.0, "far": 1.0, "wind": 1.0, "haze": Vector4.ZERO, "through": ArenaView.THEMES[_view.theme].through, "tint": Color(1.10, 1.06, 1.0)})
 	_mats["leaf"] = leaf
 	_mats["ground"] = _own(GROUND, leaf, "meadow")
 	_mats["soil"] = _own(GROUND, leaf, "soil")
@@ -210,7 +215,7 @@ func _load() -> void:
 	for k: String in ["stone", "tooth", "clay", "block"]:
 		(_mats[k] as ShaderMaterial).set_shader_parameter("face_color", load("res://assets/textures/basalt_color.png"))
 		(_mats[k] as ShaderMaterial).set_shader_parameter("face_detail", load("res://assets/textures/basalt_detail.png"))
-	_mats["grass"] = _own(BLADES, leaf, "")
+	_mats["grass"] = _own(BLADES, leaf, "", {"through": ArenaView.THEMES[_view.theme].through})
 
 
 ## A shader of this file with the light of the place.
@@ -218,7 +223,7 @@ func _own(code: String, like: ShaderMaterial, tex: String, more: Dictionary = {}
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = code
-	for k: String in ["bounce_color", "shadow_fill", "haze", "lamp_color", "amb_c", "amb_x", "amb_y", "amb_z", "fog", "fog_glow", "sun_dir"]:
+	for k: String in ["bounce_color", "shadow_fill", "haze", "lamp_color", "amb_c", "amb_x", "amb_y", "amb_z", "fog", "fog_glow", "sun_dir", "wetness"]:
 		m.set_shader_parameter(k, like.get_shader_parameter(k))
 	if tex != "":
 		m.set_shader_parameter("color_tex", load("res://assets/textures/%s_color.png" % tex))
@@ -329,8 +334,11 @@ func _trees() -> void:
 		if not all.has(key):
 			all[key] = [] as Array[Transform3D]
 		(all[key] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.78, 1.22)), eye + p))
+	var sum := [0, 0, 0]
 	for k: String in all:
 		_many(k, all[k])
+		sum["abc".find(k.right(1))] += (all[k] as Array).size()
+	print("[wood] %d trees near, %d in the middle, %d far" % sum)
 	_views["wood"] = [eye + Vector3(0, 1.8, 0), eye + Vector3(-4, 5.0, -40), 62.0]
 	_views["wood_sun"] = [eye + Vector3(0, 1.8, -60), eye + Vector3(-60, 16.0, -72), 62.0]
 	_views["wood_high"] = [eye + Vector3(0, 22, 10), eye + Vector3(20, 0, -90), 62.0]
